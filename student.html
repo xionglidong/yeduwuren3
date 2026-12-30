@@ -16,6 +16,7 @@
   <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="./js/localforage.min.js"></script>
+  <script src="./js/student-fill-blank.js"></script>
   <script>
     tailwind.config = { theme: { extend: { colors: { primary: '#4F46E5', secondary: '#10B981', accent: '#F59E0B', dark: '#1F2937', sky: { 50: '#F0F9FF', 100: '#E0F2FE' } } } } }
   </script>
@@ -791,8 +792,10 @@
     let currentForumModule = 'discussion';
     let currentPaper = null, currentQuestionIndex = 0, studentAnswers = [], studentInfo = {}, studentPointsData = {}, exchangeRecords = [], prizes = [], timerInterval = null, secondsElapsed = 0;
     let interimEvents = []
-    let uploadedFbImages = [], fbSelfScore = 0, fbIsConfirmed = false, allAnswerRecords = [], fbJudgments = null, fbAnswered = null, currentSubmittingScore = 0, currentSubmittingTimeElapsed = 0;
-    let currentPartialRecord = null, lockedAnswerIndexes = new Set(), lockedFillBlankIndexes = new Set();
+    let uploadedFbImages = [], confirmedFbImages = [];
+    let fbAnswered = [], fbJudgments = [], fbSelfScore = 0, fbIsConfirmed = false;
+    let allAnswerRecords = [], currentSubmittingScore = 0, currentSubmittingTimeElapsed = 0;
+    let currentPartialRecord = null, lockedAnswerIndexes = new Set();
     let statsListModalState = { type: '', page: 1, items: [], keyword: '' };
     let scoreRankListPage = 1, scoreRankListItems = []; let timeRankListPage = 1, timeRankListItems = []; const TIME_RANK_LIST_PAGE_SIZE = 5;
     let wrongRateLeaderboardPage = 1, wrongRateLeaderboardItems = [];
@@ -3998,7 +4001,6 @@
       
       const draftDataStr = localStorage.getItem('draft_' + paperId);
 	      lockedAnswerIndexes = new Set();
-	      lockedFillBlankIndexes = new Set();
 	      if (currentPartialRecord) {
 	          studentAnswers = new Array(currentPaper.questionCount).fill(null);
 	          (currentPartialRecord.answers || []).forEach((answer, index) => {
@@ -4008,19 +4010,13 @@
 	            }
 	          });
 	          secondsElapsed = currentPartialRecord.timeElapsed || 0;
-	          uploadedFbImages = Array.isArray(currentPartialRecord.fillInBlankStudentImage) ? [...currentPartialRecord.fillInBlankStudentImage] : [];
+	          uploadedFbImages = [].concat(currentPartialRecord.fillInBlankStudentImage || []).filter(Boolean);
 	          uploadedDraftImages = Array.isArray(currentPartialRecord.draftImages) ? [...currentPartialRecord.draftImages] : [];
-	          fbJudgments = Array.isArray(currentPartialRecord.fillInBlankDetails) ? [...currentPartialRecord.fillInBlankDetails] : null;
-	          fbAnswered = Array.isArray(currentPartialRecord.fillInBlankAnswered)
-	            ? [...currentPartialRecord.fillInBlankAnswered]
-	            : (Array.isArray(fbJudgments) ? fbJudgments.map(value => value !== null && value !== undefined && value !== '') : null);
-	          fbSelfScore = Number(currentPartialRecord.fillInBlankScore) || 0;
-	          fbIsConfirmed = currentPartialRecord.fillInBlankConfirmed === true;
 	      } else if (draftDataStr) {
           const draftData = JSON.parse(draftDataStr);
           studentAnswers = draftData.answers;
           secondsElapsed = draftData.time || 0;
-          uploadedFbImages = draftData.fbImages || []; 
+          uploadedFbImages = [].concat(draftData.fbImages || []).filter(Boolean);
           uploadedDraftImages = draftData.draftImages || []; // 🚀 恢复草稿纸
       } else {
           studentAnswers = new Array(currentPaper.questionCount).fill(null);
@@ -4028,12 +4024,6 @@
           uploadedFbImages = [];
           uploadedDraftImages = []; // 🚀 初始化草稿纸
       }
-	      if (!currentPartialRecord) {
-	        fbSelfScore = 0;
-	        fbJudgments = null;
-	        fbAnswered = null;
-	        fbIsConfirmed = false;
-	      }
       currentQuestionIndex = 0;
       document.getElementById('timerOverlayPaperTitle').textContent = currentPaper.name;
 	      interimEvents = currentPartialRecord && Array.isArray(currentPartialRecord.interimEvents) ? [...currentPartialRecord.interimEvents] : [];
@@ -4081,130 +4071,12 @@
           document.getElementById('progressBar').parentElement.classList.remove('hidden'); document.getElementById('progressText').classList.remove('hidden');
           generateQuestionNav(); renderCurrentQuestion(); 
       }
-      updateNavButtons(); submitAllBtn.textContent = '提交所有答案'; answerCardModal.classList.remove('hidden'); setTimeout(() => { modalContent.classList.remove('scale-95', 'opacity-0'); modalContent.classList.add('scale-100', 'opacity-100'); }, 10);
-	      renderFillBlankSection();
+      submitAllBtn.textContent = '提交所有答案'; answerCardModal.classList.remove('hidden'); setTimeout(() => { modalContent.classList.remove('scale-95', 'opacity-0'); modalContent.classList.add('scale-100', 'opacity-100'); }, 10);
+      renderFillBlankSection();
+      updateNavButtons();
       renderDraftSection(); // 🚀 渲染草稿纸上传区
     }
 
-    function renderFillBlankSection() {
-      const fbSection = document.getElementById('fillBlankSection'), count = currentPaper.fillInBlankCount || 0;
-      if (count === 0) {
-        fbSection.classList.add('hidden');
-        uploadedFbImages = [];
-        fbSelfScore = 0;
-        fbJudgments = null;
-        fbAnswered = null;
-        fbIsConfirmed = false;
-        return;
-      }
-	      fbSection.classList.remove('hidden'); const totalFbPoints = currentPaper.fbPointsArray ? currentPaper.fbPointsArray.reduce((a,b)=>a+b,0) : (count * parseInt(currentPaper.fillInBlankPoints || 0));
-      
-      // 🚀 核心升级：开启 multiple 连拍，添加照片瀑布流容器
-      fbSection.innerHTML = `<h4 class="text-lg font-bold mb-4 flex items-center"><i class="fa fa-pencil text-primary mr-2"></i> 填空题部分 <span class="ml-2 text-sm bg-gray-100 px-2 py-1 rounded text-gray-600">共${count}题 · 总分${totalFbPoints}分</span></h4><div id="fbUploadStep" class="text-center p-8 border-2 border-dashed border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"><input type="file" id="fbUploadInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden"><div class="cursor-pointer" onclick="document.getElementById('fbUploadInput').click()"><i class="fa fa-cloud-upload text-4xl text-gray-400 mb-3"></i><p class="font-medium text-gray-700">点击上传答题卡照片 (可多选)</p><p class="text-sm text-gray-500 mt-1">支持一次性上传多张照片，上传后需确认</p></div></div><div id="fbGradingStep" class="hidden animate-fadeIn"><div class="grid md:grid-cols-2 gap-4"><div class="border rounded-lg p-2"><h5 class="text-center font-bold mb-2 text-gray-700">你的答卷</h5><div id="fbStudentImagesContainer" class="max-h-[400px] overflow-y-auto space-y-2 border border-gray-100 p-1"></div><div id="fbActionButtons" class="mt-3 flex justify-center space-x-3"><button id="fbAppendImageBtn" onclick="appendUploadImage()" class="px-4 py-2 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 text-sm font-medium"><i class="fa fa-camera mr-1"></i> 继续添加</button><button id="fbReuploadBtn" onclick="reuploadImage()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm font-medium"><i class="fa fa-refresh mr-1"></i> 重新上传全部</button><button id="fbConfirmBtn" onclick="confirmUpload()" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 text-sm font-medium"><i class="fa fa-check mr-1"></i> 确认提交</button></div><div id="fbConfirmedBadge" class="hidden mt-2 text-center"><span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold"><i class="fa fa-lock mr-1"></i> 已确认</span></div></div><div id="fbReferenceArea" class="hidden border rounded-lg p-2 bg-green-50"><h5 class="text-center font-bold mb-2 text-green-700">参考答案</h5>${Array.isArray(currentPaper.fillInBlankAnswerImage) ? `<div class="flex flex-wrap gap-2">` + currentPaper.fillInBlankAnswerImage.map(url => `<img src="${url}" class="h-32 w-auto rounded object-contain cursor-pointer hover:opacity-90 border shadow-sm" onclick="showImagePreview(this.src)" />`).join('') + `</div>` : `<img src="${currentPaper.fillInBlankAnswerImage || ''}" class="w-full h-auto rounded object-contain max-h-[300px] cursor-pointer hover:opacity-90" onclick="showImagePreview(this.src)" />`}</div></div><div id="fbScoreArea" class="hidden mt-6 bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden"><div class="bg-gray-50 px-4 py-3 border-b flex justify-between items-center"><h5 class="font-bold text-gray-800">自评打分</h5><span id="fbCurrentScoreDisplay" class="text-primary font-bold text-lg">当前得分: 0 / ${totalFbPoints}</span></div><div class="p-4"><p class="text-sm text-gray-500 mb-4 bg-blue-50 text-blue-700 p-2 rounded"><i class="fa fa-info-circle mr-1"></i> 请勾选已作答的填空题并输入自评分数；未勾选题可在提交后继续作答。</p><div id="fbQuestionJudgments" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div></div></div></div>`;
-      
-      const uploadInput = document.getElementById('fbUploadInput');
-      if (uploadInput) {
-        uploadInput.addEventListener('change', async function (e) {
-          if (this.files && this.files.length > 0) {
-            try {
-              // UI 提示正在上传多图
-              const icon = document.querySelector('#fbUploadStep i');
-              const text = document.querySelector('#fbUploadStep p.font-medium');
-              icon.className = 'fa fa-spinner fa-spin text-4xl text-primary mb-3'; 
-              text.textContent = `正在排队秒传 ${this.files.length} 张照片...`;
-              
-              // 🚀 核心升级：遍历多图并用多线程上传
-              for(let i=0; i<this.files.length; i++) {
-                  const base64 = await getBase64(this.files[i]);
-                  const res = await fetchJson('/api/v1/upload/image', { image: base64 },'POST');
-                  uploadedFbImages.push(res.url); // 压入数组
-              }
-              fbIsConfirmed = false;
-              
-              document.getElementById('fbUploadStep').classList.add('hidden');
-              document.getElementById('fbGradingStep').classList.remove('hidden');
-              
-              // 渲染图片瀑布流
-              const container = document.getElementById('fbStudentImagesContainer');
-              container.innerHTML = uploadedFbImages.map(url => `<img src="${url}" class="w-full h-auto rounded object-contain mb-2 border border-gray-200 shadow-sm cursor-pointer hover:opacity-90" onclick="showImagePreview(this.src)" />`).join('');
-              
-              document.getElementById('fbActionButtons').classList.remove('hidden');
-	          if (lockedFillBlankIndexes.size > 0) document.getElementById('fbReuploadBtn').classList.add('hidden');
-	          document.getElementById('fbConfirmBtn').classList.remove('hidden');
-              document.getElementById('fbConfirmedBadge').classList.add('hidden');
-              document.getElementById('fbReferenceArea').classList.add('hidden');
-              document.getElementById('fbScoreArea').classList.add('hidden');
-              updateNavButtons();
-            } catch (err) { alert('图片上传失败，请检查网络'); console.error(err); }
-            this.value = ''; // 允许连续拍照/重复选择同一张
-          }
-        });
-      }
-      
-      // 如果草稿箱有图片记录，恢复状态
-      if(uploadedFbImages && uploadedFbImages.length > 0) {
-          document.getElementById('fbUploadStep').classList.add('hidden');
-          document.getElementById('fbGradingStep').classList.remove('hidden');
-          const container = document.getElementById('fbStudentImagesContainer');
-          container.innerHTML = uploadedFbImages.map(url => `<img src="${url}" class="w-full h-auto rounded object-contain mb-2 border border-gray-200 shadow-sm cursor-pointer hover:opacity-90" onclick="showImagePreview(this.src)" />`).join('');
-	          if (fbIsConfirmed) {
-	            const hasUnansweredFillBlank = currentPartialRecord && Array.from({ length: count }, (_, index) => fbAnswered && fbAnswered[index]).some(value => value !== true);
-	            document.getElementById('fbActionButtons').classList.toggle('hidden', !hasUnansweredFillBlank);
-	            if (hasUnansweredFillBlank) {
-	              document.getElementById('fbReuploadBtn').classList.add('hidden');
-	              document.getElementById('fbConfirmBtn').classList.add('hidden');
-	            }
-	            document.getElementById('fbConfirmedBadge').classList.remove('hidden');
-	            document.getElementById('fbReferenceArea').classList.remove('hidden');
-	            document.getElementById('fbScoreArea').classList.remove('hidden');
-	          }
-      }
-      
-      const judgmentsContainer = document.getElementById('fbQuestionJudgments');
-	      const restoredJudgments = Array.isArray(fbJudgments) ? [...fbJudgments] : [];
-	      const restoredAnswered = Array.isArray(fbAnswered) ? [...fbAnswered] : null;
-	      fbJudgments = new Array(count).fill(null);
-	      fbAnswered = new Array(count).fill(true);
-      const offset = parseInt(currentPaper.questionCount) || 0;
-      for (let i = 0; i < count; i++) {
-        const pointsPerQuestion = currentPaper.fbPointsArray ? currentPaper.fbPointsArray[i] : parseInt(currentPaper.fillInBlankPoints || 0);
-	        const wasPreviouslyAnswered = restoredAnswered ? restoredAnswered[i] === true : (currentPartialRecord ? restoredJudgments[i] !== null && restoredJudgments[i] !== undefined && restoredJudgments[i] !== '' : false);
-	        const isAnswered = currentPartialRecord ? true : (restoredAnswered ? restoredAnswered[i] === true : true);
-	        const isLocked = !!(currentPartialRecord && wasPreviouslyAnswered);
-	        if (isLocked) lockedFillBlankIndexes.add(i);
-	        const restoredScore = isAnswered && restoredJudgments[i] !== null && restoredJudgments[i] !== undefined ? restoredJudgments[i] : 0;
-        const item = document.createElement('div'); item.className = 'border rounded p-3 bg-gray-50';
-	        item.innerHTML = `<div class="flex justify-between items-center mb-2"><span class="font-medium text-gray-700">第 ${offset + i + 1} 题 (满分${pointsPerQuestion}分)</span></div><div class="flex items-center justify-between gap-3 flex-col-reverse	"><label class="inline-flex items-center text-sm font-medium ${isLocked ? 'text-gray-500 cursor-not-allowed' : 'text-gray-700 cursor-pointer'}"><input type="checkbox" class="fb-answered-checkbox mr-2 rounded border-gray-300 text-primary focus:ring-primary" data-index="${i}" ${isAnswered ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>已作答</label><input type="number" class="fb-score-input w-20 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-primary/50 text-center font-bold ${(!isAnswered || isLocked) ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'text-gray-700'}" min="0" max="${pointsPerQuestion}" step="0.5" value="${restoredScore}" data-index="${i}" ${(!isAnswered || isLocked) ? 'disabled' : ''}></div>`;
-	        judgmentsContainer.appendChild(item);
-	        fbAnswered[i] = isAnswered;
-	        fbJudgments[i] = isAnswered ? (Number(restoredScore) || 0) : null;
-      }
-      judgmentsContainer.addEventListener('input', function (e) {
-        const input = e.target.closest('.fb-score-input'); if (!input) return;
-        const index = parseInt(input.dataset.index); let val = parseFloat(input.value); const max = parseFloat(input.max), min = parseFloat(input.min);
-        if (isNaN(val)) val = 0; if (val > max) { val = max; input.value = max; } if (val < min) { val = min; input.value = min; }
-        fbJudgments[index] = val; calculateFbScore();
-	      });
-	      judgmentsContainer.addEventListener('change', function (e) {
-	        const checkbox = e.target.closest('.fb-answered-checkbox'); if (!checkbox) return;
-	        const index = parseInt(checkbox.dataset.index);
-	        if (lockedFillBlankIndexes.has(index)) return;
-	        const input = judgmentsContainer.querySelector(`.fb-score-input[data-index="${index}"]`);
-	        fbAnswered[index] = checkbox.checked;
-	        input.disabled = !checkbox.checked;
-	        input.classList.toggle('bg-gray-200', !checkbox.checked);
-	        input.classList.toggle('text-gray-500', !checkbox.checked);
-	        input.classList.toggle('cursor-not-allowed', !checkbox.checked);
-	        fbJudgments[index] = checkbox.checked ? (Number(input.value) || 0) : null;
-	        calculateFbScore();
-	      });
-	      calculateFbScore();
-    }
-
-    function calculateFbScore() { if (!fbJudgments) return; let total = 0; fbJudgments.forEach((val, index) => { if (fbAnswered && fbAnswered[index] === true && typeof val === 'number') total += val; }); fbSelfScore = total; const display = document.getElementById('fbCurrentScoreDisplay'), count = currentPaper.fillInBlankCount || 0, maxTotal = currentPaper.fbPointsArray ? currentPaper.fbPointsArray.reduce((a,b)=>a+b,0) : (count * parseInt(currentPaper.fillInBlankPoints || 0)); if (display) display.textContent = `当前得分: ${fbSelfScore} / ${maxTotal}`; }
-    function appendUploadImage() { document.getElementById('fbUploadInput').click(); }
-    function reuploadImage() { uploadedFbImages = []; document.getElementById('fbUploadInput').click(); }
-    function confirmUpload() { if (!uploadedFbImages || uploadedFbImages.length === 0) return; if (!confirm('确认提交这些答题卡吗？确认后将显示参考答案且无法再修改图片。')) return; fbIsConfirmed = true; document.getElementById('fbActionButtons').classList.add('hidden'); document.getElementById('fbConfirmedBadge').classList.remove('hidden'); document.getElementById('fbReferenceArea').classList.remove('hidden'); document.getElementById('fbScoreArea').classList.remove('hidden'); }
     function getBase64(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.readAsDataURL(file); reader.onload = () => resolve(reader.result); reader.onerror = error => reject(error); }); }
     function generateQuestionNav() { questionNav.innerHTML = ''; for (let i = 0; i < currentPaper.questionCount; i++) { const navBtn = document.createElement('button'); navBtn.className = `w-8 h-8 rounded-full flex items-center justify-center text-sm ${i === 0 ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`; navBtn.textContent = i + 1; navBtn.dataset.questionIndex = i; navBtn.addEventListener('click', function () { currentQuestionIndex = parseInt(this.dataset.questionIndex); renderCurrentQuestion(); updateNavButtons(); updateQuestionNavStyle(); }); questionNav.appendChild(navBtn); } }
     function updateQuestionNavStyle() { questionNav.querySelectorAll('button').forEach((btn, index) => { if (index === currentQuestionIndex) btn.className = lockedAnswerIndexes.has(index) ? 'w-8 h-8 rounded-full flex items-center justify-center text-sm bg-gray-500 text-white' : 'w-8 h-8 rounded-full flex items-center justify-center text-sm bg-primary text-white'; else if (lockedAnswerIndexes.has(index)) btn.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm bg-gray-200 text-gray-500 border border-gray-300'; else if (studentAnswers[index] !== null) btn.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm bg-green-100 text-green-700'; else btn.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm bg-gray-200 text-gray-700 hover:bg-gray-300'; }); }
@@ -4286,7 +4158,7 @@
         submitAllBtn.disabled = true;
         submitAllBtn.textContent = '已截止';
       } else {
-	        submitAllBtn.disabled = false;
+        submitAllBtn.disabled = !!document.getElementById('fbUploadInput')?.disabled;
       }
       updateQuestionNavStyle(); 
     }
@@ -4296,7 +4168,7 @@
 	    function isCurrentPaperFullyAnswered() {
 	      const choiceComplete = currentPaper.questionCount === 0 || studentAnswers.every(answer => answer !== null && answer !== undefined && String(answer).trim() !== '');
 	      const fillComplete = !currentPaper.fillInBlankCount || (
-	        uploadedFbImages.length > 0 &&
+	        confirmedFbImages.length > 0 &&
 	        fbIsConfirmed &&
 	        Array.isArray(fbJudgments) &&
 	        fbJudgments.length >= currentPaper.fillInBlankCount &&
@@ -4309,20 +4181,24 @@
 	    }
 
     async function submitAllAnswers() {
+      if (document.getElementById('fbUploadInput')?.disabled) return;
       if (isPaperExpired(currentPaper)) {
         alert(`作答超时：该套题提交已截止 (${currentPaper.deadline ? currentPaper.deadline.replace('T', ' ') : ''})，无法提交答案！`);
         submitAllBtn.disabled = true;
         submitAllBtn.textContent = '已截止';
         return;
       }
-	      const submissionStatus = isCurrentPaperFullyAnswered() ? 1 : 0;
-	      if (submissionStatus === 0) {
-	        if (!confirm('部分作答套卷会被标记为部分完成，后续可继续作答')) return;
-	      } else if (!confirm(`确定要提交所有答案吗？提交后将无法修改。`)) return;
+      const submissionStatus = isCurrentPaperFullyAnswered() ? 1 : 0;
+      if (submissionStatus === 0) {
+        const reminder = uploadedFbImages.length > confirmedFbImages.length
+          ? '新上传的填空题答卷还未确认，本次不会提交这些图片和题号。' : '';
+        if (!confirm(reminder + '本次为部分交卷，后续可继续作答。确定提交吗？')) return;
+      } else if (!confirm('确定要提交所有答案吗？提交后将无法修改。')) return;
 
       submitAllBtn.disabled = true; submitAllBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-2"></i> 正在极速交卷中...';
+      const timerWasRunning = !!timerInterval;
       stopTimer();
-      
+
       let score = 0; const scoreDetails = [];
       if (currentPaper.questionCount > 0) { 
           studentAnswers.forEach((answer, index) => {
@@ -4349,11 +4225,23 @@
       // 🚀 核心升级：将多图数组传给服务器
       const input = document.getElementById('timerRecommendedInput');
       const finalRecommendedMinutes = parseInt(input.value, 10) || 60;
-	      const submittedFbAnswered = fbIsConfirmed && Array.isArray(fbAnswered) ? fbAnswered : new Array(currentPaper.fillInBlankCount || 0).fill(false);
-	      const submittedFbJudgments = fbIsConfirmed && Array.isArray(fbJudgments) ? fbJudgments : new Array(currentPaper.fillInBlankCount || 0).fill(null);
-	      const answerRecord = { paperId: currentPaper.id, studentId: studentInfo.id, studentName: studentInfo.name, answers: studentAnswers, score: score, totalPoints: currentPaper.totalPoints, timeElapsed: secondsElapsed, status: submissionStatus, isFirstSubmission: isFirstSubmission, fillInBlankStudentImage: uploadedFbImages, fillInBlankConfirmed: fbIsConfirmed, fillInBlankScore: fbIsConfirmed ? (fbSelfScore || 0) : 0, fillInBlankDetails: submittedFbJudgments, fillInBlankAnswered: submittedFbAnswered, draftImages: uploadedDraftImages, submitTime: new Date().toLocaleString(), recommendedTime: finalRecommendedMinutes, interimEvents: interimEvents, actualTimeElapsed: secondsElapsed };
+      // 只提交已确认的照片和题号，未作答的位置保留 false 和 null。
+      const answerRecord = {
+        paperId: currentPaper.id, studentId: studentInfo.id, studentName: studentInfo.name,
+        answers: studentAnswers, score, totalPoints: currentPaper.totalPoints,
+        timeElapsed: secondsElapsed, status: submissionStatus, isFirstSubmission,
+        fillInBlankStudentImage: confirmedFbImages, fillInBlankConfirmed: fbIsConfirmed,
+        fillInBlankScore: fbSelfScore, fillInBlankDetails: fbJudgments, fillInBlankAnswered: fbAnswered,
+        draftImages: uploadedDraftImages, submitTime: new Date().toLocaleString(),
+        recommendedTime: finalRecommendedMinutes, interimEvents, actualTimeElapsed: secondsElapsed
+      };
       try {
-          await fetchJson(`/api/v1/papers/${currentPaper.id}/submissions`, answerRecord,'POST');
+          const saved = await fetchJson(`/api/v1/papers/${currentPaper.id}/submissions`, answerRecord, 'POST');
+          if (!saved) {
+            if (timerWasRunning) startTimer();
+            alert('未能确认交卷成功，请先检查答题记录。');
+            return;
+          }
           localStorage.removeItem('draft_' + currentPaper.id);
           const bestScoreAfterSubmit = Math.max(previousBestScore, score);
           const pointsGain = Math.max(0, bestScoreAfterSubmit - previousBestScore);
@@ -4475,9 +4363,9 @@ function addBook(target,paper,nums,fb){
         detailItem.innerHTML = `<strong>第${item.questionNumber}题</strong>　${item.statusText}<details style="display:inline-block;margin-left:1em"><summary style="cursor:pointer;color:#126659">查看正确答案</summary><b>${typeof item.correctAnswer==="string"?item.correctAnswer:item.correctAnswer?.answer}</b></details>`;
         scoreDetailList.appendChild(detailItem);
       });
-      if (currentPaper && currentPaper.fillInBlankCount > 0 && uploadedFbImages && uploadedFbImages.length > 0) {
+      if (currentPaper && currentPaper.fillInBlankCount > 0 && confirmedFbImages.length > 0) {
         let fbVideosHtml = ''; if (currentPaper.fillBlankVideos && currentPaper.fillBlankVideos.some(v => v)) { fbVideosHtml = '<div class="mt-4 p-3 bg-indigo-50 rounded-lg border border-indigo-100"><h5 class="text-sm font-bold text-indigo-800 mb-2">填空题视频讲解</h5><div class="space-y-2">'; currentPaper.fillBlankVideos.forEach((video, i) => { if (video) fbVideosHtml += `<div class="flex items-center space-x-2"><span class="text-xs font-medium text-gray-600 w-16">第 ${i + 1} 题:</span><button onclick="playExplanationVideo('./video/${video}', '第 ${i + 1} 道填空题讲解')" class="text-xs bg-white border border-indigo-200 text-indigo-700 px-3 py-1 rounded-full hover:bg-indigo-50 transition-colors flex items-center shadow-sm"><i class="fa fa-play-circle mr-1.5 text-indigo-600"></i> 观看视频</button></div>`; }); fbVideosHtml += '</div></div>'; } 
-        let stuImagesHtml = ''; if (Array.isArray(uploadedFbImages)) { stuImagesHtml = uploadedFbImages.map(url => `<img src="${url}" class="w-full h-auto max-h-[300px] rounded object-contain cursor-pointer hover:opacity-90 mb-2" onclick="showImagePreview(this.src)" />`).join(''); } else { stuImagesHtml = `<img src="${uploadedFbImages}" class="w-full h-auto max-h-[300px] rounded object-contain cursor-pointer hover:opacity-90" onclick="showImagePreview(this.src)" />`; }
+        const stuImagesHtml = confirmedFbImages.map(url => `<img src="${escapeHtmlText(url)}" alt="答卷照片" class="w-full h-auto max-h-[300px] rounded object-contain cursor-pointer hover:opacity-90 mb-2" onclick="showImagePreview(this.src)" />`).join('');
         let answerImagesHtml = ''; if (Array.isArray(currentPaper.fillInBlankAnswerImage)) { answerImagesHtml = `<div class="flex flex-wrap gap-2">` + currentPaper.fillInBlankAnswerImage.map(url => `<img src="${url}" class="h-24 w-auto rounded object-contain cursor-pointer hover:opacity-90 border shadow-sm" onclick="showImagePreview(this.src)" />`).join('') + `</div>`; } else { answerImagesHtml = `<img src="${currentPaper.fillInBlankAnswerImage || ''}" class="w-full h-auto max-h-[300px] rounded object-contain cursor-pointer hover:opacity-90" onclick="showImagePreview(this.src)" />`; }
         const fbDetailItem = document.createElement('div'); fbDetailItem.className = 'mt-4 p-3 rounded-lg bg-gray-50 border'; fbDetailItem.innerHTML = `<h4 class="font-bold text-gray-700 mb-3">填空题部分 (自评得分: ${fbSelfScore || 0}分)</h4><div class="grid md:grid-cols-2 gap-4"><div class="border rounded-lg p-2"><h5 class="text-center font-bold mb-2 text-xs text-gray-500">你的答卷</h5><div class="max-h-[400px] overflow-y-auto space-y-2">${stuImagesHtml}</div></div><div class="border rounded-lg p-2 bg-green-50"><details style="display:inline-block;margin-left:1em"><summary style="cursor:pointer;color:#126659">查看正确答案</summary>${answerImagesHtml}</details></div></div>${fbVideosHtml}`; scoreDetailList.appendChild(fbDetailItem);
       }
