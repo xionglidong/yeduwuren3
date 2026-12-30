@@ -1,0 +1,201 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>题库管理 · 野渡无人</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:22px;max-width:1500px;background:#f3f6f7;font:15px/1.55 system-ui;color:#193842}header,.line{display:flex;gap:9px;flex-wrap:wrap;align-items:center}header{justify-content:space-between;background:#123945;color:white;border-radius:16px;padding:18px 24px}h1,h2,h3,p{margin:4px 0}h1{font-size:23px}h2{font-size:18px}h3{font-size:16px}small,.note{color:#54717a;font-size:13px}header small{color:#b7d9da}button,input,select{color:#1b484c;background:white;border:1px solid #c6d7d9;border-radius:8px;padding:8px 11px;font:inherit;max-width:100%}button{cursor:pointer}button:hover{border-color:#128673}button:disabled{opacity:.45;cursor:default}.main,.current{background:#087966;color:#fff;border-color:#087966}.space{flex:1;min-width:120px}aside,section,article{background:white;border:1px solid #dbe5e8;border-radius:13px;padding:16px;min-width:0}main{display:grid;grid-template-columns:305px minmax(0,1fr);gap:14px;margin-top:12px}aside{position:sticky;top:10px;align-self:start;max-height:96vh;overflow:auto}aside input,aside select{width:100%;margin:4px 0}#nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}#nums button{padding:8px 2px}button.ok:not(.current){background:#e1f6eb;color:#006544}button.missing:not(.current){background:#fff2dd;color:#b04a0c}#paper{max-height:210px;overflow:auto;margin-bottom:15px}#paper button{width:100%;display:block;border:none;text-align:left;font-size:14px;overflow-wrap:anywhere}#title{overflow-wrap:anywhere}#notice{color:#8b4b14;white-space:pre-line;max-height:140px;overflow:auto}.part{margin:12px 0;background:#f9fbfb}.strip{border:1px solid #d9e3e6;border-radius:8px;background:white;margin-top:10px;padding:9px}.strip canvas{display:block;max-width:100%;margin:10px auto}.strip button{font-size:13px;padding:5px 9px}.bar{position:sticky;top:0;background:white;padding:10px 0;z-index:1;border-bottom:1px solid #e3ecec}#state{color:#895218}dialog{width:min(1000px,98vw);max-height:96vh;padding:12px;border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#07222bb5}#stage{position:relative;touch-action:none;user-select:none}#full{display:block;width:100%}#box{position:absolute;border:2px solid #e52e2e;background:#ed202014;cursor:move}#box i{position:absolute;width:17px;height:17px;transform:translate(-50%,-50%);border-radius:50%;background:#dc3030;border:2px solid white}#status{margin:9px 0;color:#086553}#pg{width:75px}#addnum{width:85px}#counter{margin:8px 0}#status:empty{display:none}@media(max-width:780px){main{grid-template-columns:1fr}aside{position:static;max-height:none}body{padding:8px}#nums{grid-template-columns:repeat(7,1fr)}#paper{max-height:120px}section,article{padding:9px}}
+</style>
+<header><div><small>野渡无人　/　桌面 · 数学总题库</small><h1>题库管理</h1><div id="stats"></div></div><button id="update">更新题库</button></header>
+<p id="status" role="status"></p><p id="notice"></p>
+<main><aside><h3>选择试卷</h3><input type="search" id="search" placeholder="搜卷名或文件夹"><div id="paper"></div>
+<h3>逐题校对</h3><input type="search" id="tagsearch" placeholder="本卷知识点，如椭圆"><select id="filter"><option value="">全部题目</option><option value="todo">待校对</option><option value="missing">缺题目或答案</option><option value="ok">已校对</option></select><div id="counter" class="note"></div>
+<div id="nums"></div><small>绿色已校对　橙色有缺项</small><hr style="border:1px solid #edf1f1">
+<div class="line"><input type="number" min="1" max="999" id="addnum" placeholder="题号"><button id="add">补录漏题</button></div>
+<p class="note">原始 PDF 保持不变。相同文件再次扫描会保留已保存的校订。</p></aside>
+<section><h2 id="title">请先更新题库</h2><small id="folder"></small>
+<div id="content" hidden><div class="line bar"><strong id="number"></strong><span id="state"></span><span class="space"></span><button id="prev">上一题</button><button id="next">下一题</button><button id="save">保存草稿</button><button id="confirm" class="main">确认校对并下一题</button></div>
+<div class="line" style="margin:12px 0"><label for="tags">知识点</label><input id="tags" class="space" placeholder="可修改，多个用顿号分隔"><button id="similar">找同类题</button><button id="restore">恢复自动选区</button></div>
+<div id="parts"></div><p class="note">核对题号、公式、图形和跨页衔接。只有字母答案也可以确认。校对仅用于题库，不会给学生发布任务或标记掌握。</p></div>
+</section></main>
+<dialog id="related"><div class="line bar"><b class="space">同类题候选 · 按共同知识点排序</b><button onclick="document.getElementById('related').close()">关闭</button></div><p class="note">最多显示 40 道，点击查看原题与解析。仅供教师选题，尚未核验难度和解法。</p><div id="links"></div></dialog>
+<dialog id="editor"><div class="line bar"><b id="caption"></b><button id="back">上一页</button><input type="number" min="1" id="pg"><span id="pages"></span><button id="forward">下一页</button><span class="space"></span><button id="cancel">取消</button><button id="use" class="main">采用红框</button></div>
+<p class="note">拖动红框移动，拖圆点调整大小，在框外拖动可重新框选。采用后请保存草稿或确认校对。</p><div id="stage"><img id="full"><div id="box"></div></div></dialog>
+<script>
+const $=id=>document.getElementById(id),el=(tag,s)=>{let e=document.createElement(tag);e.textContent=s;return e}
+const btn=(s,fn)=>{let b=el('button',s);b.onclick=fn;return b}
+const clone=x=>JSON.parse(JSON.stringify(x)),empty=()=>({q:[],a:[],tags:[]})
+let books=[],book,doc,items={},n,draft,dirty=false,busy=false,ready=false,seq=0,drag,rect,choose,imgSeq=0
+const state=x=>!x.q.length||!x.a.length?'missing':x.checked?'ok':'todo'
+const allowed=()=>!busy&&(!dirty||confirm('当前校订还没有保存，放弃本题修改吗？'))
+const note=s=>$('status').textContent=s
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
+async function action(fn){
+ if(busy)return
+ busy=true;document.querySelector('main').inert=true;$('update').disabled=true
+ try{await fn()}catch(e){alert(e.message);note('未完成，请重试。')}
+ finally{document.querySelector('main').inert=false;busy=false;$('update').disabled=false}
+}
+async function api(path,data){
+ const r=await fetch('/teacher-bank/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const obj=await r.json().catch(()=>null)
+ if(!r.ok||!obj)throw Error(obj?.error||'未能读取题库，请检查答题系统是否已启动。')
+ return obj
+}
+function list(){
+ $('paper').replaceChildren()
+ const s=$('search').value.trim().toLowerCase()
+ for(let b of books.filter(b=>b.name.toLowerCase().includes(s))){
+  const button=btn(b.name.split('/').pop(),()=>{if(allowed())action(()=>openBook(b))})
+  button.title=b.name;button.className=b===book?'current':'';$('paper').append(button)
+ }
+ if(!$('paper').childElementCount)$('paper').textContent='未找到试卷'
+}
+function numbers(){
+ let keys=Object.keys(items).map(Number),f=$('filter').value,s=$('tagsearch').value.trim()
+ $('counter').textContent='共 '+keys.length+' 题 · 已校对 '+keys.filter(k=>state(items[k])==='ok').length+' · 缺项 '+keys.filter(k=>state(items[k])==='missing').length
+ return keys.filter(k=>(!f||state(items[k])===f)&&items[k].tags.join(' ').includes(s))
+}
+function grid(){
+ let keys=numbers();$('nums').replaceChildren()
+ for(const k of keys){
+  let b=btn(k,()=>{if(k!==n&&allowed())show(k)})
+  b.className=state(items[k])+(k===n?' current':'');$('nums').append(b)
+ }
+ if(!keys.length)$('nums').textContent='无匹配'
+ $('prev').disabled=!keys.some(x=>x<n);$('next').disabled=!keys.some(x=>x>n)
+}
+async function init(update){
+ note(update?'正在检查新增试卷并裁剪，请稍候…':'正在打开题库…')
+ const r=await api(update?'update':'index',update?{}:null)
+ books=r.books;$('stats').textContent=books.length+' 份试卷　·　原卷保存在本机'
+ $('notice').textContent=r.issues.join('\n')
+ $('search').value=''
+ if(books.length){
+  let b=books.find(x=>x.id===book?.id)||books.find(x=>x.name.includes('2025北京高考数学试卷'))||books[0]
+  await openBook(b,b.id===book?.id?n:0)
+ }else{book=doc=null;items={};n=null;dirty=false;list();grid();$('content').hidden=true;$('title').textContent='将 PDF 放入数学总题库后，点击更新题库。';$('folder').textContent=''}
+ note(update?'题库已更新。新增或替换的试卷请重新校对。':r.running?'正在更新，请稍后刷新。':'')
+}
+async function openBook(b,k){
+ const data=await api('book/'+b.id)
+ doc=data;book=b;items={...doc.items,...doc.changes}
+ $('filter').value=$('tagsearch').value='';list()
+ $('title').textContent=b.name.split('/').pop();$('folder').textContent=b.name.split('/').slice(0,-1).join(' / ')+'　·　'+b.pages+' 页'
+ show(items[k]?k:+Object.keys(items)[0]||0)
+}
+function show(k){
+ n=k;dirty=false;grid();$('content').hidden=!k
+ if(!k){note('未自动识别题号，可使用补录漏题手动框选。');return}
+ draft=clone(items[n]);$('tags').value=draft.tags.join('、')
+ $('number').textContent='第 '+n+' 题';$('state').textContent=({ok:'已校对',todo:'待校对',missing:'缺少选区'})[state(draft)]
+ render();window.scrollTo(0,0)
+}
+function mark(){dirty=true;$('state').textContent='未保存'}
+function url(p){return '/teacher-bank/page/'+book.id+'/'+p}
+function render(){
+ const id=++seq;$('parts').replaceChildren();ready=false;$('confirm').disabled=true
+ let loading=[]
+ for(let side of ['q','a']){
+  let rows=draft[side],part=el('article',''),bar=el('div','')
+  part.className='part';bar.className='line'
+  let label=el('h3',side==='q'?'原题':'答案与解析');label.className='space'
+  bar.append(label,btn(rows.length?'＋ 添加跨页选区':'手动框选',()=>edit(side,rows.length)));part.append(bar)
+  if(!rows.length)part.append(el('p','尚无图片，请手动框选。'))
+  rows.forEach(([p,x,y,r,b],j)=>{
+   let strip=el('div',''),line=el('div',''),c=el('canvas','');strip.className='strip';line.className='line'
+   let info=el('small','第 '+p+' 页 · 第 '+(j+1)+' 段');info.className='space'
+   line.append(info,btn('调整红框',()=>edit(side,j)),btn('保存图片',()=>{if(!c.dataset.ok)return;let link=el('a','');link.download=book.name.split('/').pop().replace(/\.pdf$/i,'')+'-第'+n+'题-'+label.textContent+'-'+(j+1)+'.png';link.href=c.toDataURL();link.click()}),btn('移除',()=>{rows.splice(j,1);mark();render()}))
+   strip.append(line,c);part.append(strip)
+   const img=new Image();img.src=url(p)
+   loading.push(img.decode().then(()=>{
+    if(id!==seq)return
+    c.width=Math.ceil(img.width*(r-x));c.height=Math.ceil(img.height*(b-y))
+    c.getContext('2d').drawImage(img,-x*img.width,-y*img.height);c.dataset.ok=1
+   }))
+  })
+  $('parts').append(part)
+ }
+ Promise.all(loading).then(()=>{if(id===seq){ready=true;$('confirm').disabled=!(draft.q.length&&draft.a.length)}}).catch(()=>{if(id===seq)note('有页面未能加载，请检查本地文件。')})
+}
+function save(checked){
+ if(!n||checked&&!ready)return
+ action(async()=>{
+  let row=await api('save/'+book.id,{...draft,n,rev:items[n].rev||0,checked,tags:[...new Set($('tags').value.split(/[，,、\s]+/).filter(Boolean))]})
+  items[n]=row;dirty=false
+  const next=checked&&numbers().find(k=>k>n)
+  note('第 '+n+' 题'+(checked?'已校对':'草稿已保存'));show(next||n)
+ })
+}
+$('confirm').onclick=()=>save(true);$('save').onclick=()=>save(false)
+$('prev').onclick=()=>{if(allowed())show(numbers().filter(k=>k<n).pop())}
+$('next').onclick=()=>{if(allowed())show(numbers().find(k=>k>n))}
+$('restore').onclick=()=>{if(confirm('用自动识别的结果替换当前选区？保存后生效。')){draft=clone(doc.items[n]||empty());$('tags').value=draft.tags.join('、');mark();render()}}
+$('tags').oninput=mark;$('search').oninput=list;$('tagsearch').oninput=grid;$('filter').onchange=grid
+$('add').onclick=()=>{
+ const k=+$('addnum').value
+ if(!book||!Number.isInteger(k)||k<1||k>999)return alert('请先选择试卷并输入有效题号。')
+ if(!allowed())return
+ $('tagsearch').value=$('filter').value=''
+ const fresh=!items[k];items[k]??=empty();show(k);if(fresh)mark()
+}
+$('similar').onclick=()=>{
+ if(dirty)return alert('请先保存修改，再查找同类题。')
+ if(!draft.tags.length)return alert('请先填入知识点并保存。')
+ action(async()=>{
+  const rows=await api('candidates/'+book.id+'/'+n)
+  $('links').replaceChildren()
+  if(!rows.length)$('links').textContent='暂时没有匹配项。'
+  for(const r of rows){
+   const b=books.find(x=>x.id===r.id)
+   const line=el('article','')
+   line.append(btn(b.name.split('/').pop()+' · 第 '+r.key+' 题',()=>{
+    $('related').close();action(async()=>{await openBook(b,Number(r.key));note('已打开同类题候选。')})
+   }),el('p',(r.checked?'已校对':'待校对')+'　'+r.match.join('、')))
+   $('links').append(line)
+  }
+  $('related').showModal()
+ })
+}
+$('update').onclick=()=>{if(allowed())action(()=>init(true))}
+const box=$('box'),stage=$('stage')
+function paint(){
+ const [p,x,y,r,b]=rect
+ Object.assign(box.style,{left:x*100+'%',top:y*100+'%',width:(r-x)*100+'%',height:(b-y)*100+'%'})
+}
+async function page(p){
+ const id=++imgSeq
+ $('use').disabled=true;stage.inert=true;box.hidden=true
+ p=Math.max(1,Math.min(book.pages,Math.round(p)||1));$('pg').value=p;$('full').src=url(p)
+ try{await $('full').decode();if(id!==imgSeq)return;rect[0]=p;paint();box.hidden=false;stage.inert=false;$('use').disabled=false}
+ catch{if(id===imgSeq)alert('该页无法读取，请换页。')}
+}
+function edit(side,j){
+ let rows=draft[side],last=rows.at(-1)
+ rect=rows[j]?.slice()||[last?last[0]+1:items[n-1]?.[side]?.at(-1)?.[0]||1,.05,.1,.95,.34]
+ choose=()=>{rows[j]=rect.slice();rows.sort((a,b)=>a[0]-b[0]||a[2]-b[2]);mark();render()}
+ $('caption').textContent='第 '+n+' 题 · '+(side==='q'?'原题':'答案与解析')
+ $('pages').textContent='/ '+book.pages+' 页';$('pg').max=book.pages
+ $('editor').showModal();$('editor').scrollTop=0;page(rect[0])
+}
+$('back').onclick=()=>page(+$('pg').value-1);$('forward').onclick=()=>page(+$('pg').value+1)
+$('pg').onchange=()=>page(+$('pg').value);$('cancel').onclick=()=>$('editor').close()
+$('use').onclick=()=>{choose();$('editor').close()}
+for(let d of ['nw','ne','sw','se']){
+ let h=el('i','');h.dataset.d=d;h.style.cssText='top:'+(d[0]==='n'?0:100)+'%;left:'+(d[1]==='w'?0:100)+'%;cursor:'+d+'-resize';box.append(h)
+}
+const clip=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+function point(e){let r=stage.getBoundingClientRect();return [clip((e.clientX-r.left)/r.width),clip((e.clientY-r.top)/r.height)]}
+stage.onpointerdown=e=>{e.preventDefault();drag=[point(e),rect.slice(),e.target.dataset.d||(e.target===box?'move':'draw')];stage.setPointerCapture(e.pointerId)}
+stage.onlostpointercapture=()=>drag=null
+stage.onpointermove=e=>{
+ if(!drag)return
+ const [[u,v],[p,x,y,r,b],d]=drag,[a,c]=point(e)
+ if(d==='move'){
+  const dx=clip(a-u,-x,1-r),dy=clip(c-v,-y,1-b);rect=[p,x+dx,y+dy,r+dx,b+dy]
+ }else{
+  let X=d==='draw'?u:d.includes('w')?r:x,Y=d==='draw'?v:d.includes('n')?b:y
+  if(Math.abs(a-X)<.01||Math.abs(c-Y)<.005)return
+  rect=[p,Math.min(a,X),Math.min(c,Y),Math.max(a,X),Math.max(c,Y)]
+ }
+ paint()
+}
+if(localStorage.getItem('adminLoggedIn')==='true')action(()=>init(false))
+else location.replace('/admin.html')
+</script>

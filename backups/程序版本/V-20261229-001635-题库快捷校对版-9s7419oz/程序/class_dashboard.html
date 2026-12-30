@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>系统数据总览</title>
+  
+  <script src="http.js"></script>
+  <!-- <script src="https://cdn.tailwindcss.com"></script> -->
+  <script src="./tailwind.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="./js/localforage.min.js"></script>
+  <script>window.localforage || document.write('<script src="https://cdn.jsdelivr.net/npm/localforage@1.10.0/dist/localforage.min.js"><\/script>')</script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { primary: '#4F46E5', accent: '#F59E0B', test: '#3B82F6', hw: '#10B981', corr: '#F97316' },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body { background: #f1f5f9; padding: 20px; font-family: 'Segoe UI', Roboto, sans-serif; }
+    .card { background: white; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .filter-input { border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 8px; font-size: 12px; outline: none; background: #f8fafc; transition: all 0.2s;}
+    .filter-input:focus { border-color: #4F46E5; background: #fff; box-shadow: 0 0 0 2px rgba(79,70,229,0.1); }
+    .report-title { font-family: 'Noto Serif SC', 'Songti SC', Georgia, serif; }
+    .report-number { font-family: Georgia, 'Noto Serif SC', serif; }
+    .progress-track { height: 11px; border-radius: 999px; background: #e7eee9; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: inherit; background: #0f766e; }
+    #progressRanking { border: 1px solid #e3ebe8; border-radius: 16px; background: #fafcfa; overflow: hidden; }
+    .progress-row { padding: 14px 16px; }
+    .progress-row + .progress-row { border-top: 1px solid #e3ebe8; }
+    .progress-summary { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+    .progress-percent { line-height: 1; }
+    .progress-students { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .progress-student { border: 1px solid #d5e5df; border-radius: 999px; background: white; padding: 3px 10px; color: #26443f; font-size: 12px; font-weight: 700; line-height: 1.25rem; }
+    @media (max-width: 640px) {
+      .progress-summary { grid-template-columns: 1fr auto; gap: 8px 12px; }
+      .progress-track { grid-column: 1 / -1; grid-row: 2; }
+    }
+    @media print {
+      @page { size: A4; margin: 12mm; }
+      body { background: white; padding: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .no-print, header, main > section:not(:last-child), #dashboardSidebar { display: none !important; }
+      main { max-width: none !important; }
+      main > section:last-child { display: block !important; padding: 0 !important; }
+      #dashboardDetails { display: block !important; width: 100% !important; }
+      #welcomeView { display: none !important; }
+      #detailView { display: block !important; }
+      #detailView > .card, #detailView > .grid { margin-bottom: 20px; }
+      #detailView .card { box-shadow: none; break-inside: auto; }
+      #progressRanking { break-inside: auto; }
+      .progress-row { break-inside: avoid; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="text-gray-800">
+
+  <header class="max-w-[1400px] mx-auto mb-6 flex justify-between items-center bg-white p-4 rounded-xl border shadow-sm">
+    <div class="flex items-center gap-4">
+        <div class="w-12 h-12 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-2xl shadow-lg">
+            <i class="fa fa-dashboard"></i>
+        </div>
+        <div>
+            <h1 class="text-2xl font-black text-gray-800 tracking-tight">数据总览</h1>
+            <p class="text-xs text-gray-500 font-medium mt-0.5">全局数据监控与多维度深层下钻</p>
+        </div>
+    </div>
+    <button onclick="window.close()" class="bg-gray-100 text-gray-600 px-5 py-2.5 rounded-lg hover:bg-gray-200 transition font-bold no-print text-sm shadow-sm"><i class="fa fa-sign-out mr-2"></i>关闭大屏</button>
+  </header>
+
+  <main class="max-w-[1400px] mx-auto">
+      
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="card p-5 relative overflow-hidden group">
+            <div class="text-xs text-gray-500 font-bold mb-1 uppercase">总参与人数</div>
+            <div class="text-4xl font-black text-indigo-600" id="globalUsers">0</div>
+            <i class="fa fa-users absolute -bottom-4 -right-4 text-7xl text-indigo-50 opacity-50 group-hover:scale-110 transition-transform"></i>
+        </div>
+        <div class="card p-5 relative overflow-hidden group">
+            <div class="text-xs text-gray-500 font-bold mb-1 uppercase">总答题人次</div>
+            <div class="text-4xl font-black text-blue-500" id="globalSubs">0</div>
+            <i class="fa fa-pencil-square-o absolute -bottom-4 -right-4 text-7xl text-blue-50 opacity-50 group-hover:scale-110 transition-transform"></i>
+        </div>
+        <div class="card p-5 relative overflow-hidden group">
+            <div class="text-xs text-gray-500 font-bold mb-1 uppercase">全局正确率</div>
+            <div class="text-4xl font-black text-green-500" id="globalAcc">0%</div>
+            <i class="fa fa-bullseye absolute -bottom-4 -right-4 text-7xl text-green-50 opacity-50 group-hover:scale-110 transition-transform"></i>
+        </div>
+        <div class="card p-5 relative overflow-hidden group">
+            <div class="text-xs text-gray-500 font-bold mb-1 uppercase">答题卷王</div>
+            <div class="text-2xl font-black text-orange-500 truncate mt-1" id="globalTopStu">--</div>
+            <div class="text-xs text-orange-400 font-bold mt-1" id="globalTopCount">0次提交</div>
+            <i class="fa fa-trophy absolute -bottom-4 -right-4 text-7xl text-orange-50 opacity-50 group-hover:scale-110 transition-transform"></i>
+        </div>
+    </section>
+
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        <div class="card p-4 md:col-span-2">
+            <h3 class="font-bold text-gray-700 text-sm mb-4"><i class="fa fa-line-chart text-indigo-500 mr-2"></i>近30天系统活跃趋势 (提交量)</h3>
+            <div class="h-48 w-full"><canvas id="globalTrendChart"></canvas></div>
+        </div>
+        <div class="card p-4">
+            <h3 class="font-bold text-gray-700 text-sm mb-4"><i class="fa fa-pie-chart text-blue-500 mr-2"></i>任务类型分布</h3>
+            <div class="h-48 w-full"><canvas id="globalTypeChart"></canvas></div>
+        </div>
+    </section>
+
+    <!--<section class="card p-5 mb-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+            <div>
+                <h3 class="font-black text-gray-800 text-lg"><i class="fa fa-exclamation-triangle text-red-500 mr-2"></i>错题排行榜</h3>
+                <p class="text-xs text-gray-500 mt-1">按单题错误率从高到低排序，选择题答错算错，填空/简答题未满分算错。</p>
+            </div>
+            <div class="flex gap-2 w-full md:w-auto items-center">
+                <input type="date" id="wrongRankStartDate" class="filter-input w-full" onchange="changeWrongRankGrade()" title="开始日期">
+                <span class="text-gray-400 text-xs">-</span>
+                <input type="date" id="wrongRankEndDate" class="filter-input w-full" onchange="changeWrongRankGrade()" title="结束日期">
+                <select id="wrongRankGradeFilter" class="filter-input w-full" onchange="changeWrongRankGrade()">
+                    <option value="all">全部年级</option>
+                </select>
+            </div>
+        </div>
+        <div class="overflow-x-auto border border-gray-100 rounded-xl">
+            <table class="w-full text-left">
+                <thead class="bg-red-50">
+                    <tr class="text-red-500 text-[11px] uppercase">
+                        <th class="py-3 pl-4 w-20">排名</th>
+                        <th>套题与题号</th>
+                        <th>年级</th>
+                        <th>错误率</th>
+                        <th class="text-right pr-4">错误/作答</th>
+                        <th class="text-center pr-4 w-16">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="wrongRankTableBody" class="divide-y divide-gray-50 text-gray-600"></tbody>
+            </table>
+        </div>
+        <div id="wrongRankPagination" class="mt-4 flex items-center justify-end gap-1 hidden"></div>
+    </section>-->
+
+    <section class="grid grid-cols-12 gap-6 pb-10">
+        
+        <div id="dashboardSidebar" class="col-span-12 lg:col-span-4 flex flex-col gap-4">
+            <div class="card p-5">
+                <h3 class="font-bold text-gray-800 mb-4 pb-2 border-b border-gray-100 flex items-center text-sm">
+                    <i class="fa fa-filter mr-2 text-primary"></i> 深度筛选器
+                </h3>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-400 uppercase">年级</label>
+                            <select id="gradeFilter" onchange="updateStudentDropdown()" class="w-full filter-input mt-1">
+                                <option value="all">全部年级</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-400 uppercase">学生</label>
+                            <select id="studentFilter" onchange="renderExamList()" class="w-full filter-input mt-1">
+                                <option value="all">全部学生</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold text-gray-400 uppercase">得分方式 (任务类型)</label>
+                        <select id="typeFilter" onchange="renderExamList()" class="w-full filter-input mt-1">
+                            <option value="all">全部类型</option>
+                            <option value="test">课上测试</option>
+                            <option value="homework">作业提交</option>
+                            <option value="correction">整理错题</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-400 uppercase">开始日期</label>
+                            <input type="date" id="startDate" onchange="renderExamList()" class="w-full filter-input mt-1">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-400 uppercase">结束日期</label>
+                            <input type="date" id="endDate" onchange="renderExamList()" class="w-full filter-input mt-1">
+                        </div>
+                    </div>
+                    <button onclick="resetFilters()" class="w-full py-2 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold text-xs rounded border border-gray-200 transition mt-2">
+                        <i class="fa fa-undo mr-1"></i> 重置筛选
+                    </button>
+                </div>
+            </div>
+
+            <div class="card flex flex-col h-[50vh]">
+                <div class="p-4 border-b border-gray-100 flex justify-between items-center">
+                    <h3 class="font-bold text-gray-700 text-sm"><i class="fa fa-list-ul mr-2 text-primary"></i>匹配的任务记录</h3>
+                    <span id="matchCount" class="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-bold">0</span>
+                </div>
+                <div class="border-b border-gray-100 px-4 py-3 no-print">
+                    <label for="taskNameFilter" class="sr-only">按任务名称筛选</label>
+                    <div class="relative"><i class="fa fa-search absolute left-3 top-2.5 text-xs text-gray-400"></i><input id="taskNameFilter" type="search" placeholder="搜索任务名称" oninput="renderExamList()" class="filter-input w-full pl-8" autocomplete="off"></div>
+                </div>
+                <div class="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-2 text-xs no-print">
+                    <span id="selectedTaskCount" class="font-bold text-teal-700">已选 0 项</span>
+                    <div class="flex gap-3"><button type="button" id="selectAllTasks" class="font-bold text-teal-700 hover:underline">全选</button><button type="button" id="clearSelectedTasks" class="text-gray-500 hover:underline">清空</button></div>
+                </div>
+                <div id="examList" class="flex-grow overflow-y-auto p-2 space-y-2 no-scrollbar bg-gray-50/50">
+                    <div class="text-center py-10 text-gray-400 text-sm">正在读取数据...</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="dashboardDetails" class="col-span-12 lg:col-span-8 flex flex-col">
+            <div id="welcomeView" class="card flex-grow flex flex-col items-center justify-center text-gray-400 border-dashed border-2 bg-gray-50/30">
+                <i class="fa fa-hand-o-left text-5xl mb-4 text-gray-300"></i>
+                <p class="font-medium">请在左侧勾选任务，查看学生完成进度</p>
+            </div>
+
+            <div id="detailView" class="hidden flex flex-col gap-5">
+                <div class="card overflow-hidden border-0 bg-[#142B3B] text-white">
+                    <div class="border-b border-white/10 px-6 py-5 sm:px-8">
+                        <div class="flex flex-wrap items-start justify-between gap-4">
+                            <div><p class="text-xs font-bold tracking-[0.2em] text-[#9DD6CA]">CLASS PROGRESS REPORT</p><h2 class="report-title mt-2 text-2xl font-bold sm:text-3xl">任务完成进度</h2><p id="detailScope" class="mt-2 text-sm text-slate-300"></p></div>
+                            <div class="no-print flex flex-wrap gap-2"><button type="button" onclick="saveDetailAsImages(this)" class="rounded-lg border border-white/20 px-3 py-2 text-xs font-bold text-white hover:bg-white/10"><i class="fa fa-image mr-1"></i>保存为图片</button><button type="button" onclick="window.print()" class="rounded-lg border border-white/20 px-3 py-2 text-xs font-bold text-white hover:bg-white/10"><i class="fa fa-print mr-1"></i>打印 / 保存 PDF</button></div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 divide-x divide-white/10 sm:grid-cols-4">
+                        <div class="px-6 py-5"><p class="text-xs text-slate-300">已选任务</p><p id="selectedTasksStat" class="report-number mt-1 text-3xl font-bold text-white">0</p></div>
+                        <div class="px-6 py-5"><p class="text-xs text-slate-300">参与学生</p><p id="participatingStudentsStat" class="report-number mt-1 text-3xl font-bold text-white">0</p></div>
+                        <div class="px-6 py-5"><p class="text-xs text-slate-300">全部完成</p><p id="completedStudentsStat" class="report-number mt-1 text-3xl font-bold text-[#9DD6CA]">0</p></div>
+                        <div class="px-6 py-5"><p class="text-xs text-slate-300">平均完成度</p><p id="averageProgressStat" class="report-number mt-1 text-3xl font-bold text-[#F5CF8D]">0%</p></div>
+                    </div>
+                </div>
+                <div class="card p-5 sm:p-7">
+                    <div class="flex flex-wrap items-end justify-between gap-2 border-b border-gray-100 pb-4"><div><p class="text-[11px] font-bold tracking-[0.16em] text-teal-700">LEARNING PROGRESS</p><h3 class="report-title mt-1 text-xl font-bold text-[#142B3B]">学习任务进度排行</h3></div></div>
+                    <div id="progressRanking" class="mt-4"></div>
+                </div>
+                <div class="card p-5 sm:p-7">
+                    <div class="border-b border-gray-100 pb-4"><p class="text-[11px] font-bold tracking-[0.16em] text-teal-700">TASK RESULTS</p><h3 class="report-title mt-1 text-xl font-bold text-[#142B3B]">所选任务成绩</h3><p class="mt-1 text-xs text-gray-500">每位学生取该任务最高分，正确率按得分占总分计算</p></div>
+                    <div id="taskResults" class="mt-4 space-y-4"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+  </main>
+
+  <script>
+    const KEYS = { POINTS: 'studentPoints', ANSWERS: 'studentAnswers', PAPERS: 'gradePapers', HIDDEN_WRONG: 'hiddenWrongQuestions' };
+    let g_allAns = [], g_papers = [], g_students = {};
+    let g_hiddenWrong = [];
+    let g_trendChart = null, g_typeChart = null;
+    let g_wrongRankPage = 1, g_wrongRankItems = [];
+    const selectedTaskIds = new Set();
+    let matchedTasks = [];
+    const escapeDashboardText = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    async function saveDetailAsImages(button) {
+        const report = document.getElementById('detailView');
+        if (!report || report.classList.contains('hidden')) return;
+        if (typeof html2canvas !== 'function') {
+            alert('图片导出组件未加载，请检查网络后重试。');
+            return;
+        }
+        const originalText = button.innerHTML;
+        button.disabled = true;
+        button.textContent = '正在生成图片…';
+        const exportView = report.cloneNode(true);
+        exportView.id = 'exportDetailView';
+        exportView.classList.remove('hidden');
+        exportView.style.cssText = 'position:fixed;left:0;top:0;z-index:-1;pointer-events:none;width:960px;max-width:none;padding:24px;background:#fff;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;';
+        exportView.querySelectorAll('.no-print').forEach(element => element.remove());
+        document.body.appendChild(exportView);
+        try {
+            await document.fonts.ready;
+            const width = exportView.scrollWidth;
+            const height = exportView.scrollHeight;
+            const chunkHeight = 4000;
+            const parts = Math.ceil(height / chunkHeight);
+            const scope = document.getElementById('detailScope')?.textContent?.split(' · ')[0] || '班级';
+            const filename = `学习任务进度-${scope.replace(/[\\/:*?"<>|]/g, '_')}`;
+            for (let index = 0; index < parts; index++) {
+                const sliceHeight = Math.min(chunkHeight, height - index * chunkHeight);
+                const canvas = await html2canvas(exportView, {
+                    backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false,
+                    width, height: sliceHeight, x: 0, y: index * chunkHeight,
+                    windowWidth: Math.max(window.innerWidth, width), windowHeight: height
+                });
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (!blob) throw new Error('无法生成 PNG 图片');
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${filename}${parts > 1 ? `-${index + 1}` : ''}.png`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            }
+        } catch (error) {
+            console.error('保存报告图片失败', error);
+            alert('保存图片失败，请重试或使用保存 PDF。');
+        } finally {
+            exportView.remove();
+            button.disabled = false;
+            button.innerHTML = originalText;
+        }
+    }
+    function canStudentViewTask(student, paper) {
+        const targetIds = Array.isArray(paper.targetStudentIds) ? paper.targetStudentIds : [];
+        if (targetIds.length && !targetIds.some(id => String(id) === String(student.id))) return false;
+        const studentGrade = { '高一': 'grade1', '高二': 'grade2', '高三': 'grade3' }[student.grade];
+        const paperGrade = String(paper.grade || '');
+        return !studentGrade || !['grade1', 'grade2', 'grade3'].includes(paperGrade) || studentGrade === paperGrade;
+    }
+
+    // 直接调用 RESTful 接口获取数据
+    window.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const [pts, ans, pps, hw] = await Promise.all([
+                fetch('/api/v1/students/map').then(r => r.json()).then(res => res || {}),
+                fetch('/api/v1/papers/submissions/records').then(r => r.json()).then(res => res || []),
+                fetch('/api/v1/papers').then(r => r.json()).then(res => res || []),
+                fetch('/api/v1/config/hiddenWrongQuestions').then(r => r.json()).then(res => res || [])
+            ]);
+            g_students = pts; g_allAns = ans; g_papers = pps; g_hiddenWrong = hw;
+
+
+            initGlobalStats();
+            initFilters();
+            //initWrongRateLeaderboard();
+        } catch (e) { console.error(e); }
+    });
+
+    // ================== 全局数据初始化 ==================
+    function initGlobalStats() {
+        const totalSubs = g_allAns.length;
+        const uniqueStudents = new Set(g_allAns.map(a => a.studentId)).size;
+        
+        let totalScore = 0, totalMax = 0, studentCounts = {};
+        let typeCounts = { test: 0, homework: 0, correction: 0 };
+        const dateCounts = {};
+
+        g_allAns.forEach(a => {
+            const p = g_papers.find(x => x.id === a.paperId);
+            if (p) {
+                totalScore += a.score || 0;
+                totalMax += p.totalPoints || 100;
+                
+                let pType = p.type || 'test';
+                if(typeCounts[pType] !== undefined) typeCounts[pType]++;
+            }
+            studentCounts[a.studentId] = (studentCounts[a.studentId] || 0) + 1;
+            
+            let dStr = '未知';
+            if(a.submitTime) {
+                dStr = a.submitTime.split(' ')[0];
+                dStr = dStr.replace(/\//g, '-');
+            }
+            dateCounts[dStr] = (dateCounts[dStr] || 0) + 1;
+        });
+
+        const acc = totalMax > 0 ? ((totalScore / totalMax) * 100).toFixed(1) : 0;
+        
+        let topId = null, maxAns = 0;
+        for (let sid in studentCounts) { if (studentCounts[sid] > maxAns) { maxAns = studentCounts[sid]; topId = sid; } }
+        
+        document.getElementById('globalUsers').innerText = uniqueStudents;
+        document.getElementById('globalSubs').innerText = totalSubs;
+        document.getElementById('globalAcc').innerText = acc + '%';
+        document.getElementById('globalTopStu').innerText = topId ? (g_students[topId]?.name || topId) : '--';
+        document.getElementById('globalTopCount').innerText = maxAns + '次提交';
+
+        renderGlobalCharts(dateCounts, typeCounts);
+    }
+
+    function renderGlobalCharts(dateCounts, typeCounts) {
+        // 渲染类型分布饼图
+        if(g_typeChart) g_typeChart.destroy();
+        g_typeChart = new Chart(document.getElementById('globalTypeChart').getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['课上测试', '作业提交', '整理错题'],
+                datasets: [{ data: [typeCounts.test, typeCounts.homework, typeCounts.correction], backgroundColor: ['#3B82F6', '#10B981', '#F97316'], borderWidth: 0 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels:{boxWidth:12} } }, cutout: '70%' }
+        });
+
+        // 渲染近30天趋势图
+        const sortedDates = Object.keys(dateCounts).filter(d=>d!=='未知').sort();
+        const recentDates = sortedDates.slice(-14); // 取最近14天有数据的日期
+        const trendData = recentDates.map(d => dateCounts[d]);
+
+        if(g_trendChart) g_trendChart.destroy();
+        g_trendChart = new Chart(document.getElementById('globalTrendChart').getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: recentDates.map(d => d.substring(5)), // 只显示月-日
+                datasets: [{ label: '提交人次', data: trendData, borderColor: '#4F46E5', backgroundColor: 'rgba(79,70,229,0.1)', fill: true, tension: 0.4 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, display: false }, x: { grid: { display: false } } } }
+        });
+    }
+
+    function normalizeStudentGradeLabel(grade) {
+        const map = { grade1: '高一', grade2: '高二', grade3: '高三' };
+        return map[grade] || grade || '未设置';
+    }
+
+    function isFillQuestionWrong(score, maxScore) {
+        if (typeof score === 'boolean') return !score;
+        return (parseFloat(score) || 0) < (parseFloat(maxScore) || 0);
+    }
+
+    function getNormalizedDateStr(dateStr) {
+        if (!dateStr) return '';
+        let d = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr.split(' ')[0];
+        let parts = d.split(/[/-]/);
+        if (parts.length === 3) return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+        return d;
+    }
+
+    function buildWrongRateLeaderboard(allRecords, papers) {
+        const paperMap = {};
+        papers.forEach((paper) => { paperMap[paper.id] = paper; });
+        const questionMap = {};
+        (allRecords || []).forEach((record) => {
+            const paper = paperMap[record.paperId];
+            if (!paper) return;
+            const grade = normalizeStudentGradeLabel(paper.grade);
+            const answers = Array.isArray(record.answers) ? record.answers : [];
+            const standardAnswers = Array.isArray(paper.answers) ? paper.answers : [];
+            const choiceCount = parseInt(paper.questionCount, 10) || standardAnswers.length || answers.length;
+            for (let i = 0; i < choiceCount; i++) {
+                const key = `${paper.id}_choice_${i}`;
+                if (!questionMap[key]) {
+                    questionMap[key] = {
+                        key,
+                        paperName: paper.name || '未知套题',
+                        questionNumber: i + 1,
+                        questionLabel: `《${paper.name || '未知套题'}》第${i + 1}题`,
+                        grade,
+                        paperDate: getNormalizedDateStr(paper.createTime),
+                        total: 0,
+                        wrong: 0
+                    };
+                }
+                questionMap[key].total += 1;
+                if (answers[i] !== standardAnswers[i]) questionMap[key].wrong += 1;
+            }
+            const fillCount = parseInt(paper.fillInBlankCount, 10) || 0;
+            const details = Array.isArray(record.fillInBlankDetails) ? record.fillInBlankDetails : [];
+            for (let i = 0; i < fillCount; i++) {
+                const questionNumber = choiceCount + i + 1;
+                const key = `${paper.id}_fill_${i}`;
+                const maxScore = paper.fbPointsArray ? (parseFloat(paper.fbPointsArray[i]) || 0) : (parseFloat(paper.fillInBlankPoints) || 0);
+                if (!questionMap[key]) {
+                    questionMap[key] = {
+                        key,
+                        paperName: paper.name || '未知套题',
+                        questionNumber,
+                        questionLabel: `《${paper.name || '未知套题'}》第${questionNumber}题`,
+                        grade,
+                        paperDate: getNormalizedDateStr(paper.createTime),
+                        total: 0,
+                        wrong: 0
+                    };
+                }
+                questionMap[key].total += 1;
+                if (isFillQuestionWrong(details[i], maxScore)) questionMap[key].wrong += 1;
+            }
+        });
+        return Object.values(questionMap)
+            .filter((item) => item.total > 0)
+            .map((item) => ({ ...item, wrongRate: item.total > 0 ? item.wrong / item.total : 0 }))
+            .sort((a, b) => (b.wrongRate - a.wrongRate) || (b.wrong - a.wrong) || (b.total - a.total) || String(a.questionLabel).localeCompare(String(b.questionLabel), 'zh-CN'));
+    }
+
+    function getWrongRankPageItems(currentPage, totalPages) {
+        if (totalPages <= 1) return [1];
+        const items = [1];
+        if (currentPage > 3) items.push('ellipsis');
+        const start = Math.max(2, currentPage - 1);
+        const end = Math.min(totalPages - 1, currentPage + 1);
+        for (let i = start; i <= end; i++) items.push(i);
+        if (currentPage < totalPages - 2) items.push('ellipsis');
+        if (totalPages > 1) items.push(totalPages);
+        return items;
+    }
+
+    function initWrongRateLeaderboard() {
+        const gradeSel = document.getElementById('wrongRankGradeFilter');
+        g_wrongRankItems = buildWrongRateLeaderboard(g_allAns, g_papers);
+        const grades = [...new Set(g_wrongRankItems.map((item) => item.grade || '未设置').filter(Boolean))];
+        gradeSel.innerHTML = '<option value="all">全部年级</option>';
+        grades.sort().forEach((grade) => { gradeSel.innerHTML += `<option value="${grade}">${grade}</option>`; });
+        renderWrongRateLeaderboard();
+    }
+
+    function changeWrongRankGrade() {
+        g_wrongRankPage = 1;
+        renderWrongRateLeaderboard();
+    }
+
+    async function hideWrongRankRecord(key) {
+        if (!confirm('确定要在学生端和教师端隐藏该错题记录吗？')) return;
+        g_hiddenWrong.push(key);
+        try {
+            await fetch('/api/v1/config/hiddenWrongQuestions', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ value: g_hiddenWrong })
+            });
+            initWrongRateLeaderboard();
+        } catch (e) {
+            alert('隐藏失败');
+        }
+    }
+
+    function renderWrongRateLeaderboard() {
+        const tbody = document.getElementById('wrongRankTableBody');
+        const pagination = document.getElementById('wrongRankPagination');
+        const grade = document.getElementById('wrongRankGradeFilter').value || 'all';
+        const startDateStr = document.getElementById('wrongRankStartDate') ? document.getElementById('wrongRankStartDate').value : '';
+        const endDateStr = document.getElementById('wrongRankEndDate') ? document.getElementById('wrongRankEndDate').value : '';
+        const items = g_wrongRankItems.filter((item) => {
+            if (g_hiddenWrong.includes(item.key)) return false;
+            if (grade !== 'all' && item.grade !== grade) return false;
+            if (startDateStr || endDateStr) {
+                if (!item.paperDate) return false;
+                if (startDateStr && item.paperDate < startDateStr) return false;
+                if (endDateStr && item.paperDate > endDateStr) return false;
+            }
+            return true;
+        });
+        const pageSize = 8;
+        const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+        if (g_wrongRankPage > totalPages) g_wrongRankPage = totalPages;
+        if (g_wrongRankPage < 1) g_wrongRankPage = 1;
+        const start = (g_wrongRankPage - 1) * pageSize;
+        const pageItems = items.slice(start, start + pageSize);
+        if (pageItems.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-gray-400">暂无错题排行数据</td></tr>';
+        } else {
+            tbody.innerHTML = pageItems.map((item, index) => {
+                const rank = start + index + 1;
+                const rateText = `${Math.round(item.wrongRate * 100)}%`;
+                return `<tr class="hover:bg-red-50/50 transition"><td class="py-3 pl-4 font-black text-red-500">#${rank}</td><td class="py-3 font-bold text-gray-800 text-sm">${item.questionLabel}</td><td class="py-3 text-sm text-gray-500">${item.grade}</td><td class="py-3 font-black text-red-600">${rateText}</td><td class="py-3 text-right pr-4 text-sm text-gray-600">${item.wrong}/${item.total}</td><td class="py-3 text-center pr-4"><button onclick="hideWrongRankRecord('${item.key}')" class="text-xs px-2 py-1 bg-gray-100 hover:bg-gray-200 text-gray-500 rounded"><i class="fa fa-eye-slash"></i></button></td></tr>`;
+            }).join('');
+        }
+        if (totalPages <= 1) {
+            pagination.classList.add('hidden');
+            pagination.innerHTML = '';
+            return;
+        }
+        const pageItemsUi = getWrongRankPageItems(g_wrongRankPage, totalPages);
+        pagination.classList.remove('hidden');
+        pagination.innerHTML = `
+            <button data-role="prev" class="px-2.5 py-1 rounded border text-xs ${g_wrongRankPage === 1 ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}" ${g_wrongRankPage === 1 ? 'disabled' : ''}>上一页</button>
+            ${pageItemsUi.map((item) => item === 'ellipsis' ? '<span class="px-2 text-gray-400 select-none">...</span>' : `<button data-role="page" data-page="${item}" class="min-w-[30px] px-2.5 py-1 rounded border text-xs ${item === g_wrongRankPage ? 'bg-red-500 text-white border-red-500' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}">${item}</button>`).join('')}
+            <button data-role="next" class="px-2.5 py-1 rounded border text-xs ${g_wrongRankPage === totalPages ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}" ${g_wrongRankPage === totalPages ? 'disabled' : ''}>下一页</button>
+        `;
+        const prevBtn = pagination.querySelector('button[data-role="prev"]');
+        const nextBtn = pagination.querySelector('button[data-role="next"]');
+        if (prevBtn) prevBtn.addEventListener('click', () => { if (g_wrongRankPage > 1) { g_wrongRankPage -= 1; renderWrongRateLeaderboard(); } });
+        if (nextBtn) nextBtn.addEventListener('click', () => { if (g_wrongRankPage < totalPages) { g_wrongRankPage += 1; renderWrongRateLeaderboard(); } });
+        pagination.querySelectorAll('button[data-role="page"]').forEach((btn) => btn.addEventListener('click', () => {
+            g_wrongRankPage = parseInt(btn.dataset.page, 10) || 1;
+            renderWrongRateLeaderboard();
+        }));
+    }
+
+    // ================== 筛选器逻辑 ==================
+    function initFilters() {
+        document.getElementById('selectAllTasks').addEventListener('click', () => {
+            document.querySelectorAll('#examList input[data-paper-id]').forEach(checkbox => selectedTaskIds.add(checkbox.dataset.paperId));
+            renderExamList();
+        });
+        document.getElementById('clearSelectedTasks').addEventListener('click', () => {
+            selectedTaskIds.clear();
+            renderExamList();
+        });
+        document.getElementById('examList').addEventListener('change', event => {
+            const checkbox = event.target.closest('input[data-paper-id]');
+            if (!checkbox) return;
+            if (checkbox.checked) selectedTaskIds.add(checkbox.dataset.paperId);
+            else selectedTaskIds.delete(checkbox.dataset.paperId);
+            renderExamList();
+        });
+        const grades = [...new Set(Object.values(g_students).map(s => s.grade).filter(Boolean))];
+        const gradeSel = document.getElementById('gradeFilter');
+        gradeSel.innerHTML = '<option value="all">全部年级</option>';
+        grades.sort().forEach(g => gradeSel.innerHTML += `<option value="${g}">${g}</option>`);
+
+        const end = new Date(), start = new Date();
+        start.setMonth(start.getMonth() - 1);
+        document.getElementById('endDate').value = end.toISOString().split('T')[0];
+        document.getElementById('startDate').value = start.toISOString().split('T')[0];
+        
+        updateStudentDropdown();
+    }
+
+    function resetFilters() {
+        document.getElementById('gradeFilter').value = 'all';
+        document.getElementById('typeFilter').value = 'all';
+        document.getElementById('studentFilter').value = 'all';
+        document.getElementById('taskNameFilter').value = '';
+        const end = new Date(), start = new Date();
+        start.setMonth(start.getMonth() - 1);
+        document.getElementById('endDate').value = end.toISOString().split('T')[0];
+        document.getElementById('startDate').value = start.toISOString().split('T')[0];
+        updateStudentDropdown();
+    }
+
+    function updateStudentDropdown() {
+        const grade = document.getElementById('gradeFilter').value;
+        const stuSel = document.getElementById('studentFilter');
+        stuSel.innerHTML = '<option value="all">全部学生</option>';
+        
+        let studentsArray = Object.values(g_students);
+        if (grade !== 'all') studentsArray = studentsArray.filter(s => s.grade === grade);
+        
+        studentsArray.sort((a,b) => a.id.localeCompare(b.id)).forEach(s => {
+            stuSel.innerHTML += `<option value="${s.id}">${s.name} (${s.id})</option>`;
+        });
+        
+        renderExamList();
+    }
+
+    // ================== 渲染左侧任务列表 ==================
+    function renderExamList() {
+        const container = document.getElementById('examList');
+        const typeF = document.getElementById('typeFilter').value;
+        const gradeF = document.getElementById('gradeFilter').value;
+        const stuF = document.getElementById('studentFilter').value;
+        const nameQuery = document.getElementById('taskNameFilter').value.trim().toLocaleLowerCase('zh-CN');
+        const sDate = new Date(document.getElementById('startDate').value || '2000-01-01');
+        const eDate = new Date(document.getElementById('endDate').value || '2100-01-01');
+        eDate.setHours(23, 59, 59);
+        const eligibleStudents = Object.entries(g_students).map(([key, student]) => ({ ...student, id: student.id ?? key }));
+
+        let filteredPapers = g_papers.filter(p => {
+            const d = new Date(p.createTime);
+            if (d < sDate || d > eDate) return false;
+            
+            const pType = p.type || 'test';
+            if (typeF !== 'all' && pType !== typeF) return false;
+            
+            if (stuF !== 'all') return eligibleStudents.some(student => String(student.id) === stuF && canStudentViewTask(student, p));
+            return eligibleStudents.some(student => (gradeF === 'all' || student.grade === gradeF) && canStudentViewTask(student, p));
+        });
+
+        filteredPapers.sort((a,b) => new Date(b.createTime) - new Date(a.createTime));
+        matchedTasks = filteredPapers;
+        const visiblePapers = nameQuery ? filteredPapers.filter(p => String(p.name || '').toLocaleLowerCase('zh-CN').includes(nameQuery)) : filteredPapers;
+        const visibleIds = new Set(filteredPapers.map(p => String(p.id)));
+        for (const id of selectedTaskIds) if (!visibleIds.has(id)) selectedTaskIds.delete(id);
+        document.getElementById('matchCount').innerText = visiblePapers.length;
+        document.getElementById('selectedTaskCount').textContent = `已选 ${selectedTaskIds.size} 项`;
+
+        if(visiblePapers.length === 0) {
+            container.innerHTML = '<div class="text-center py-10 text-gray-400 text-sm">暂无匹配记录</div>';
+            renderSelectedTaskDetail();
+            return;
+        }
+
+        container.innerHTML = '';
+        visiblePapers.forEach(p => {
+            const dateStr = p.createTime ? p.createTime.split('T')[0] : '未知';
+            let results = g_allAns.filter(a => String(a.paperId) === String(p.id));
+            if (stuF !== 'all') results = results.filter(a => String(a.studentId) === stuF);
+            else if (gradeF !== 'all') results = results.filter(a => g_students[a.studentId]?.grade === gradeF);
+            const checked = selectedTaskIds.has(String(p.id));
+            const label = document.createElement('label');
+            label.className = `flex cursor-pointer gap-3 rounded-xl border p-3 shadow-sm transition ${checked ? 'border-teal-600 bg-teal-50' : 'border-gray-100 bg-white hover:border-teal-300'}`;
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox'; checkbox.dataset.paperId = String(p.id); checkbox.checked = checked;
+            checkbox.className = 'mt-1 h-4 w-4 shrink-0 accent-teal-700';
+            const content = document.createElement('div');
+            content.className = 'min-w-0 flex-1';
+            content.innerHTML = `<div class="truncate text-sm font-bold text-slate-800">${escapeDashboardText(p.name)}</div><div class="mt-2 flex justify-between text-[11px] text-gray-500"><span>${new Set(results.map(r => String(r.studentId))).size} 人已提交</span><span>${escapeDashboardText(dateStr)}</span></div>`;
+            label.append(checkbox, content);
+            container.appendChild(label);
+        });
+        renderSelectedTaskDetail();
+    }
+
+    // ================== 右侧动态详情展示 ==================
+    function renderSelectedTaskDetail() {
+        const papers = matchedTasks.filter(p => selectedTaskIds.has(String(p.id)));
+        document.getElementById('welcomeView').classList.toggle('hidden', papers.length > 0);
+        document.getElementById('detailView').classList.toggle('hidden', papers.length === 0);
+        if (!papers.length) return;
+
+        const grade = document.getElementById('gradeFilter').value;
+        const studentId = document.getElementById('studentFilter').value;
+        const paperIds = new Set(papers.map(p => String(p.id)));
+        const paperMap = new Map(papers.map(p => [String(p.id), p]));
+        const completedByStudent = new Map();
+        Object.entries(g_students).forEach(([key, student]) => {
+            if (student.isArchived) return;
+            const id = String(student.id ?? key);
+            if (studentId !== 'all' && id !== studentId) return;
+            if (studentId === 'all' && grade !== 'all' && student.grade !== grade) return;
+            if (papers.some(paper => canStudentViewTask({ ...student, id }, paper))) completedByStudent.set(id, new Set());
+        });
+        g_allAns.forEach(record => {
+            const id = String(record.studentId ?? '');
+            if (!completedByStudent.has(id) || !paperIds.has(String(record.paperId))) return;
+            const paper = paperMap.get(String(record.paperId));
+            if (!canStudentViewTask({ ...g_students[id], id }, paper)) return;
+            if (record.status !== undefined && Number(record.status) !== 1) return;
+            completedByStudent.get(id).add(String(record.paperId));
+        });
+        const rows = [...completedByStudent].map(([id, completed]) => ({
+            id, name: g_students[id]?.name || g_allAns.find(r => String(r.studentId) === id)?.studentName || id,
+            completed: completed.size, remaining: papers.length - completed.size,
+            percent: Math.round(completed.size / papers.length * 100)
+        })).sort((a, b) => b.completed - a.completed || a.name.localeCompare(b.name, 'zh-CN'));
+        const fullyCompleted = rows.filter(row => row.remaining === 0).length;
+        const average = rows.length ? Math.round(rows.reduce((sum, row) => sum + row.completed, 0) / (rows.length * papers.length) * 100) : 0;
+        const scopeName = studentId !== 'all' ? (g_students[studentId]?.name || studentId) : (grade === 'all' ? '全部学生' : grade);
+        const selectedDates = papers.map(p => new Date(p.createTime)).filter(d => !Number.isNaN(d.getTime())).sort((a,b) => a-b);
+        const dateRange = selectedDates.length ? `${selectedDates[0].toLocaleDateString('zh-CN')} — ${selectedDates[selectedDates.length-1].toLocaleDateString('zh-CN')}` : '任务日期未记录';
+        document.getElementById('detailScope').textContent = `${scopeName} · ${dateRange}`;
+        document.getElementById('selectedTasksStat').textContent = papers.length;
+        document.getElementById('participatingStudentsStat').textContent = rows.length;
+        document.getElementById('completedStudentsStat').textContent = fullyCompleted;
+        document.getElementById('averageProgressStat').textContent = `${average}%`;
+        const scoresByPaper = new Map(papers.map(paper => [String(paper.id), new Map()]));
+        g_allAns.forEach(record => {
+            const id = String(record.studentId ?? '');
+            const paperId = String(record.paperId);
+            if (!completedByStudent.get(id)?.has(paperId) || !scoresByPaper.has(paperId)) return;
+            if (record.status !== undefined && Number(record.status) !== 1) return;
+            const score = Number(record.redoScore ?? record.score);
+            if (!Number.isFinite(score)) return;
+            const best = scoresByPaper.get(paperId);
+            if (!best.has(id) || score > best.get(id)) best.set(id, score);
+        });
+        const formatScore = value => Number.isInteger(value) ? String(value) : value.toFixed(1);
+        document.getElementById('taskResults').innerHTML = papers.map(paper => {
+            const total = Number(paper.totalPoints);
+            const scores = [...scoresByPaper.get(String(paper.id))].map(([id, score]) => ({
+                name: g_students[id]?.name || g_allAns.find(record => String(record.studentId) === id)?.studentName || id,
+                score
+            })).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'zh-CN'));
+            const highest = scores.length ? formatScore(scores[0].score) : '—';
+            const lowest = scores.length ? formatScore(scores[scores.length - 1].score) : '—';
+            const average = scores.length ? formatScore(scores.reduce((sum, row) => sum + row.score, 0) / scores.length) : '—';
+            return `<section class="progress-row rounded-xl border border-[#E3EBE8] bg-[#FAFCFA]">
+                <div class="flex flex-wrap items-baseline justify-between gap-2"><h4 class="min-w-0 text-sm font-bold text-[#142B3B]">${escapeDashboardText(paper.name || '未命名任务')}</h4><span class="text-xs text-gray-500">${scores.length} 人 · 总分 ${Number.isFinite(total) ? formatScore(total) : '—'}</span></div>
+                <div class="mt-3 grid grid-cols-3 gap-2 text-center"><div class="rounded-lg bg-white px-2 py-2"><p class="text-xs text-gray-500">最高分</p><p class="mt-1 font-bold text-teal-700">${highest}</p></div><div class="rounded-lg bg-white px-2 py-2"><p class="text-xs text-gray-500">最低分</p><p class="mt-1 font-bold text-[#C96D56]">${lowest}</p></div><div class="rounded-lg bg-white px-2 py-2"><p class="text-xs text-gray-500">平均分</p><p class="mt-1 font-bold text-[#142B3B]">${average}</p></div></div>
+                <p class="mt-3 text-xs font-bold text-gray-500">正确率排行</p>
+                ${scores.length ? `<ol class="mt-2 divide-y divide-[#E3EBE8]">${scores.map((row, index) => `<li class="flex items-center gap-3 py-2 text-sm"><span class="w-5 shrink-0 text-xs font-bold text-gray-400">${index + 1}</span><span class="min-w-0 flex-1 truncate font-medium text-[#26443F]">${escapeDashboardText(row.name)}</span><span class="text-xs text-gray-500">${formatScore(row.score)} 分</span><span class="w-14 text-right font-bold text-teal-700">${total > 0 ? `${formatScore(row.score / total * 100)}%` : '—'}</span></li>`).join('')}</ol>` : '<p class="mt-2 text-sm text-gray-400">暂无已完成的成绩</p>'}
+            </section>`;
+        }).join('');
+
+        const ranking = document.getElementById('progressRanking');
+        const levels = [...new Set(rows.map(row => row.completed))].sort((a, b) => b - a);
+        ranking.innerHTML = levels.length ? levels.map(completed => {
+            const students = rows.filter(row => row.completed === completed);
+            const percent = Math.round(completed / papers.length * 100);
+            const color = percent === 100 ? '#0F766E' : percent === 0 ? '#6B7280' : percent >= 50 ? '#C78A2B' : '#C96D56';
+            return `<div class="progress-row">
+                <div class="progress-summary"><div class="flex items-baseline gap-2"><span class="progress-percent report-number text-2xl font-bold" style="color:${color}">${percent}%</span><span class="text-xs font-medium text-gray-500">完成 ${completed}/${papers.length} 项</span></div><div class="progress-track" role="progressbar" aria-label="完成 ${completed} 项任务的进度" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><div class="progress-fill" style="width:${percent}%; background:${color}"></div></div><span class="text-xs font-bold text-gray-500">${students.length} 人</span></div>
+                <div class="progress-students">${students.map(row => `<span class="progress-student">${escapeDashboardText(row.name)}</span>`).join('')}</div>
+            </div>`;
+        }).join('') : '<p class="rounded-xl bg-gray-50 px-4 py-8 text-center text-sm text-gray-500">所选范围内没有可查看这些任务的学生</p>';
+    }
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,519 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>题库管理 · 野渡无人</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:22px;max-width:1500px;background:#f3f6f7;font:15px/1.55 system-ui;color:#193842}header,.line{display:flex;gap:9px;flex-wrap:wrap;align-items:center}header{justify-content:space-between;background:#123945;color:white;border-radius:16px;padding:18px 24px}h1,h2,h3,p{margin:4px 0}h1{font-size:23px}h2{font-size:18px}h3{font-size:16px}small,.note{color:#54717a;font-size:13px}header small{color:#b7d9da}button,input,select{color:#1b484c;background:white;border:1px solid #c6d7d9;border-radius:8px;padding:8px 11px;font:inherit;max-width:100%}button{cursor:pointer}button:hover{border-color:#128673}button:disabled{opacity:.45;cursor:default}.main,.current{background:#087966;color:#fff;border-color:#087966}.space{flex:1;min-width:120px}aside,section,article{background:white;border:1px solid #dbe5e8;border-radius:13px;padding:16px;min-width:0}main{display:grid;grid-template-columns:305px minmax(0,1fr);gap:14px;margin-top:12px}aside{position:sticky;top:10px;align-self:start;max-height:96vh;overflow:auto}aside input,aside select{width:100%;margin:4px 0}#nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}#nums button{padding:8px 2px}button.ok:not(.current){background:#e1f6eb;color:#006544}button.missing:not(.current){background:#fff2dd;color:#b04a0c}#paper{max-height:210px;overflow:auto;margin-bottom:15px}#paper button{width:100%;display:block;border:none;text-align:left;font-size:14px;overflow-wrap:anywhere}#title{overflow-wrap:anywhere}#notice{color:#8b4b14;white-space:pre-line;max-height:140px;overflow:auto}.part{margin:12px 0;background:#f9fbfb}.strip{border:1px solid #d9e3e6;border-radius:8px;background:white;margin-top:10px;padding:9px}.strip canvas{display:block;max-width:100%;margin:10px auto}.strip button{font-size:13px;padding:5px 9px}.bar{position:sticky;top:0;background:white;padding:10px 0;z-index:1;border-bottom:1px solid #e3ecec}#state{color:#895218}dialog{width:min(1000px,98vw);max-height:96vh;padding:12px;border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#07222bb5}#stage{position:relative;touch-action:none;user-select:none}#full{display:block;width:100%}#box{position:absolute;border:2px solid #e52e2e;background:#ed202014;cursor:move}#box i{position:absolute;width:17px;height:17px;transform:translate(-50%,-50%);border-radius:50%;background:#dc3030;border:2px solid white}#status{margin:9px 0;color:#086553}#pg{width:75px}#addnum{width:85px}#counter{margin:8px 0}#status:empty{display:none}@media(max-width:780px){main{grid-template-columns:1fr}aside{position:static;max-height:none}body{padding:8px}#nums{grid-template-columns:repeat(7,1fr)}#paper{max-height:120px}section,article{padding:9px}}
+#bulk{width:100%;margin:8px 0;color:#096c61;background:#ebfaf6;border-color:#a0d8cd;font-weight:650}
+#bulkDialog{width:min(560px,94vw);padding:24px}
+#bulkDialog p{overflow-wrap:anywhere;margin:10px 0}
+#bulkDialog .line{justify-content:flex-end;margin-top:18px}
+#bulkDialog input{width:18px;height:18px;vertical-align:middle}
+#bulkDialog label{font-weight:600;color:#805221}
+#warning,#bulkFlags,#bulkMissing{color:#904318;background:#fff6e8;padding:8px 12px;border-radius:9px;margin:6px 0}
+#nums button.flag:not(.current){background:#ffebd1;color:#863e00;border-color:#efb763}
+#nums button.flag:after{content:"!";font-size:11px;margin-left:2px}
+#pickPractice{background:#ecf9ff;border-color:#98cde6;color:#105b88;font-weight:bold}
+#pickedNote{font-size:14px;color:#076357}
+</style>
+<header><div><small>野渡无人　/　桌面 · 数学总题库</small><h1>题库管理</h1><div id="stats"></div></div><button id="reviewPractice">举一反三 · 布置与批改</button><button id="update">更新题库</button></header>
+<p id="status" role="status"></p><p id="notice"></p>
+<main><aside><h3>选择试卷</h3><input type="search" id="search" placeholder="搜卷名或文件夹"><div id="paper"></div>
+<h3>逐题校对</h3><button id="bulk">整卷确认校对</button><input type="search" id="tagsearch" placeholder="本卷知识点，如椭圆"><select id="filter"><option value="">全部题目</option><option value="flag">仅显示疑似裁剪异常题</option><option value="todo">待校对</option><option value="missing">缺题目或答案</option><option value="ok">已校对</option></select><div id="counter" class="note"></div>
+<div id="nums"></div><small>绿色已校对　橙色 ! 需检查</small><hr style="border:1px solid #edf1f1">
+<div class="line"><input type="number" min="1" max="999" id="addnum" placeholder="题号"><button id="add">补录漏题</button></div>
+<p class="note">原始 PDF 保持不变。相同文件再次扫描会保留已保存的校订。</p></aside>
+<section><h2 id="title">请先更新题库</h2><small id="folder"></small>
+<div id="content" hidden><div class="line bar"><strong id="number"></strong><span id="state"></span><span class="space"></span><button id="prev">上一题</button><button id="next">下一题</button><button id="save">保存草稿</button><button id="confirm" class="main">确认校对并下一题</button></div>
+<div class="line" style="margin:12px 0"><label for="tags">知识点</label><input id="tags" class="space" placeholder="可修改，多个用顿号分隔"><button id="pickPractice">确认校对并选入举一反三</button><button id="similar">找同类题</button><button id="restore">恢复自动选区</button></div>
+<p id="pickedNote" role="status"></p><p id="warning" hidden></p><div id="parts"></div><p class="note">核对题号、公式、图形和跨页衔接。只有字母答案也可以确认。校对仅用于题库，不会给学生发布任务或标记掌握。</p></div>
+</section></main>
+<dialog id="bulkDialog">
+<h2>整卷确认校对</h2><p id="bulkTitle"></p><p id="bulkSummary" class="note"></p>
+<p id="bulkNormal"></p><p id="bulkFlags"></p><p id="bulkMissing"></p>
+<p class="note">系统只检查选区大小和跨页情况，无法保证题号、公式及解析正确。请确认已检查要通过的题目。保留已保存的红框和知识点，不会发布练习。</p>
+<label id="includeLabel"><input type="checkbox" id="includeFlags"> 我已核对疑似异常题，一并确认</label>
+<div class="line"><button onclick="$('bulkDialog').close()">取消</button><button id="inspectFlags">先看异常题</button><button id="doBulk" class="main"></button></div></dialog>
+<dialog id="related"><div class="line bar"><b class="space">同类题候选 · 按共同知识点排序</b><button onclick="document.getElementById('related').close()">关闭</button></div><p class="note">最多显示 40 道，点击查看原题与解析。仅供教师选题，尚未核验难度和解法。</p><div id="links"></div></dialog>
+<dialog id="editor"><div class="line bar"><b id="caption"></b><button id="back">上一页</button><input type="number" min="1" id="pg"><span id="pages"></span><button id="forward">下一页</button><span class="space"></span><button id="cancel">取消</button><button id="use" class="main">采用红框</button></div>
+<p class="note">拖动红框移动，拖圆点调整大小，在框外拖动可重新框选。采用后请保存草稿或确认校对。</p><div id="stage"><img id="full"><div id="box"></div></div></dialog>
+<script>
+const $=id=>document.getElementById(id),el=(tag,s)=>{let e=document.createElement(tag);e.textContent=s;return e}
+const btn=(s,fn)=>{let b=el('button',s);b.onclick=fn;return b}
+const clone=x=>JSON.parse(JSON.stringify(x)),empty=()=>({q:[],a:[],tags:[]})
+let books=[],book,doc,items={},n,draft,dirty=false,busy=false,ready=false,seq=0,drag,rect,choose,imgSeq=0
+const state=x=>!x.q.length||!x.a.length?'missing':x.checked?'ok':'todo'
+const allowed=()=>!busy&&(!dirty||confirm('当前校订还没有保存，放弃本题修改吗？'))
+const note=s=>$('status').textContent=s
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
+async function action(fn){
+ if(busy)return
+ busy=true;document.querySelector('main').inert=true;$('update').disabled=true
+ try{await fn()}catch(e){alert(e.message);note('未完成，请重试。')}
+ finally{document.querySelector('main').inert=false;busy=false;$('update').disabled=false}
+}
+async function api(path,data){
+ const r=await fetch('/teacher-bank/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const obj=await r.json().catch(()=>null)
+ if(!r.ok||!obj)throw Error(obj?.error||'未能读取题库，请检查答题系统是否已启动。')
+ return obj
+}
+function list(){
+ $('paper').replaceChildren()
+ const s=$('search').value.trim().toLowerCase()
+ for(let b of books.filter(b=>b.name.toLowerCase().includes(s))){
+  const button=btn(b.name.split('/').pop(),()=>{if(allowed())action(()=>openBook(b))})
+  button.title=b.name;button.className=b===book?'current':'';$('paper').append(button)
+ }
+ if(!$('paper').childElementCount)$('paper').textContent='未找到试卷'
+}
+function issues(row,pages=doc.pages){
+ const result=[]
+ for(const side of ['q','a']){
+  const parts=row[side],label=side==='q'?'题目':'答案'
+  if(!parts.length){result.push('缺少'+label);continue}
+  if(parts.some(([p,x,y,r,b])=>!Number.isInteger(p)||p<1||p>pages||x<0||y<0||r>1||b>1||r<=x||b<=y))result.push(label+'选区越界')
+  if(parts.some(([p,x,y,r,b])=>b-y<(side==='q'?.03:.018)))result.push(label+'裁剪过短')
+  if(parts.some(([p,x,y,r,b])=>r-x<(side==='q'?.22:.032)))result.push(label+'选区过窄')
+  if(parts.length>(side==='q'?2:3))result.push(label+'跨页较多')
+  if(parts.some(([p],i)=>i&& (p<parts[i-1][0]||p>parts[i-1][0]+1)))result.push(label+'页码不连续')
+  if(parts.some(([p,x,y,r,b],i)=>parts.slice(0,i).some(([P,X,Y,R,B])=>p===P&&Math.min(r,R)-Math.max(x,X)>.01&&Math.min(b,B)-Math.max(y,Y)>.009)))result.push(label+'分段重叠')
+ }
+ if(row.q.some(([p,x,y,r,b])=>row.a.some(([P,X,Y,R,B])=>p===P&&Math.min(r,R)-Math.max(x,X)>.02&&Math.min(b,B)-Math.max(y,Y)>.02)))result.push('原题和答案重叠')
+ return result
+}
+function flagged(row){return state(row)!=='ok'&&issues(row).length>0}
+function updateWarning(){
+ const warnings=issues(draft)
+ $('warning').hidden=!warnings.length||(!dirty&&draft.checked)
+ $('warning').textContent='请核对　'+warnings.join('、')+'。如内容完整，可单题确认。'
+}
+function selectFlagged(){
+ if(!$('filter').value||$('filter').value!=='flag')return grid()
+ const first=numbers()[0]
+ if(first&&first!==n&&!dirty)show(first)
+ else grid()
+}
+$('bulk').onclick=()=>{
+ if(!book||!n)return alert('请先选择试卷。')
+ if(dirty)return alert('本题有未保存的修改，请先保存草稿或确认本题。')
+ const keys=Object.keys(items).map(Number)
+ const missing=keys.filter(k=>state(items[k])==='missing')
+ const todo=keys.filter(k=>state(items[k])==='todo')
+ const suspect=todo.filter(k=>flagged(items[k]))
+ const regular=todo.filter(k=>!flagged(items[k]))
+ const display=(title,arr)=>title+' '+arr.length+' 题'+(arr.length?'（第 '+arr.join('、')+' 题）':'')
+ $('bulkTitle').textContent=book.name.split('/').pop()
+ $('bulkSummary').textContent='全卷 '+keys.length+' 题，已校对 '+(keys.length-missing.length-todo.length)+' 题。本次按整卷处理，不受搜索和筛选影响。'
+ $('bulkNormal').textContent=display('未发现异常',regular)
+ $('bulkFlags').textContent=display('疑似裁剪异常',suspect)
+ $('bulkMissing').textContent=display('缺项，始终跳过',missing)
+ $('includeFlags').checked=false
+ $('includeLabel').hidden=!suspect.length
+ $('inspectFlags').hidden=!(missing.length+suspect.length)
+ function updateCount(){
+  const count=regular.length+($('includeFlags').checked?suspect.length:0)
+  $('doBulk').textContent='确认校对 '+count+' 题'
+  $('doBulk').disabled=!count
+ }
+ $('includeFlags').onchange=updateCount;updateCount()
+ $('inspectFlags').onclick=()=>{
+  $('bulkDialog').close();$('tagsearch').value='';$('filter').value='flag';selectFlagged()
+ }
+ $('doBulk').onclick=()=>{
+  const targets=$('includeFlags').checked?todo:regular
+  if(!targets.length||busy)return
+  $('bulkDialog').close()
+  action(async()=>{
+   let saved=0
+   const errors=[]
+   for(const k of targets){
+    note('整卷校对中　'+(saved+errors.length+1)+' / '+targets.length)
+    try{
+     const row=items[k]
+     items[k]=await api('save/'+book.id,{...row,n:k,checked:true,rev:row.rev||0})
+     saved++
+    }catch(e){errors.push(k)}
+   }
+   $('tagsearch').value=''
+   const remain=keys.filter(k=>flagged(items[k]))
+   $('filter').value=remain.length?'flag':''
+   show(remain[0]||errors[0]||n)
+   const summary='本次已确认 '+saved+' 题，另有 '+remain.length+' 题需检查。'
+   note(summary)
+   if(errors.length)alert(summary+'以下题号未能保存，请刷新后核对：'+errors.join('、'))
+  })
+ }
+ $('bulkDialog').showModal()
+}
+
+function numbers(){
+ let keys=Object.keys(items).map(Number),f=$('filter').value,s=$('tagsearch').value.trim()
+ $('counter').textContent='共 '+keys.length+' 题 · 已校对 '+keys.filter(k=>state(items[k])==='ok').length+' · 需检查 '+keys.filter(k=>flagged(items[k])).length+' · 缺项 '+keys.filter(k=>state(items[k])==='missing').length
+ return keys.filter(k=>(f==='flag'?flagged(items[k]):!f||state(items[k])===f)&&items[k].tags.join(' ').includes(s))
+}
+function grid(){
+ let keys=numbers();$('nums').replaceChildren()
+ for(const k of keys){
+  let b=btn(k,()=>{if(k!==n&&allowed())show(k)})
+  b.title=flagged(items[k])?issues(items[k]).join('、'):'';b.className=(flagged(items[k])?'flag':state(items[k]))+(k===n?' current':'');$('nums').append(b)
+ }
+ if(!keys.length)$('nums').textContent='无匹配'
+ $('content').hidden=!n||(!keys.includes(n)&&!dirty)
+ $('bulk').disabled=!book||!Object.keys(items).length
+ $('prev').disabled=!keys.some(x=>x<n);$('next').disabled=!keys.some(x=>x>n)
+}
+async function init(update){
+ note(update?'正在检查新增试卷并裁剪，请稍候…':'正在打开题库…')
+ const r=await api(update?'update':'index',update?{}:null)
+ books=r.books;$('stats').textContent=books.length+' 份试卷　·　原卷保存在本机'
+ $('notice').textContent=r.issues.join('\n')
+ $('search').value=''
+ if(books.length){
+  let b=books.find(x=>x.id===book?.id)||books.find(x=>x.name.includes('2025北京高考数学试卷'))||books[0]
+  await openBook(b,b.id===book?.id?n:0)
+ }else{book=doc=null;items={};n=null;dirty=false;list();grid();$('content').hidden=true;$('title').textContent='将 PDF 放入数学总题库后，点击更新题库。';$('folder').textContent=''}
+ note(update?'题库已更新。相同文件的校订已保留，新卷可按需校对。':r.running?'正在更新，请稍后刷新。':'')
+}
+async function openBook(b,k){
+ const data=await api('book/'+b.id)
+ doc=data;book=b;items={...doc.items,...doc.changes}
+ $('filter').value=$('tagsearch').value='';list()
+ $('title').textContent=b.name.split('/').pop();$('folder').textContent=b.name.split('/').slice(0,-1).join(' / ')+'　·　'+b.pages+' 页'
+ show(items[k]?k:+Object.keys(items)[0]||0)
+}
+function show(k){
+ n=k;dirty=false;grid();$('pickedNote').textContent=''
+ if(!k){note('未自动识别题号，可使用补录漏题手动框选。');return}
+ draft=clone(items[n]);$('tags').value=draft.tags.join('、')
+ $('number').textContent='第 '+n+' 题';$('state').textContent=({ok:'已校对',todo:'待校对',missing:'缺少选区'})[state(draft)]
+ render();window.scrollTo(0,0)
+}
+function mark(){dirty=true;$('state').textContent='未保存'}
+function url(p){return '/teacher-bank/page/'+book.id+'/'+p}
+function render(){
+ updateWarning();$('pickPractice').disabled=true;const id=++seq;$('parts').replaceChildren();ready=false;$('confirm').disabled=true
+ let loading=[]
+ for(let side of ['q','a']){
+  let rows=draft[side],part=el('article',''),bar=el('div','')
+  part.className='part';bar.className='line'
+  let label=el('h3',side==='q'?'原题':'答案与解析');label.className='space'
+  bar.append(label,btn(rows.length?'＋ 添加跨页选区':'手动框选',()=>edit(side,rows.length)));part.append(bar)
+  if(!rows.length)part.append(el('p','尚无图片，请手动框选。'))
+  rows.forEach(([p,x,y,r,b],j)=>{
+   let strip=el('div',''),line=el('div',''),c=el('canvas','');strip.className='strip';line.className='line'
+   let info=el('small','第 '+p+' 页 · 第 '+(j+1)+' 段');info.className='space'
+   line.append(info,btn('调整红框',()=>edit(side,j)),btn('保存图片',()=>{if(!c.dataset.ok)return;let link=el('a','');link.download=book.name.split('/').pop().replace(/\.pdf$/i,'')+'-第'+n+'题-'+label.textContent+'-'+(j+1)+'.png';link.href=c.toDataURL();link.click()}),btn('移除',()=>{rows.splice(j,1);mark();render()}))
+   strip.append(line,c);part.append(strip)
+   const img=new Image();img.src=url(p)
+   loading.push(img.decode().then(()=>{
+    if(id!==seq)return
+    c.width=Math.ceil(img.width*(r-x));c.height=Math.ceil(img.height*(b-y))
+    c.getContext('2d').drawImage(img,-x*img.width,-y*img.height);c.dataset.ok=1
+   }))
+  })
+  $('parts').append(part)
+ }
+ Promise.all(loading).then(()=>{if(id===seq){ready=true;$('pickPractice').disabled=$('confirm').disabled=!(draft.q.length&&draft.a.length)}}).catch(()=>{if(id===seq)note('有页面未能加载，请检查本地文件。')})
+}
+function save(checked,after){
+ if(!n||checked&&!ready)return
+ action(async()=>{
+  let row=await api('save/'+book.id,{...draft,n,rev:items[n].rev||0,checked,tags:[...new Set($('tags').value.split(/[，,、\s]+/).filter(Boolean))]})
+  items[n]=row;dirty=false
+  window.refreshPracticeRevision?.(book.id,n,row)
+  if(after){$('filter').value=$('tagsearch').value='';show(n);after();return}
+  const keys=numbers()
+  const next=checked&&keys.find(k=>k>n)
+  note('第 '+n+' 题'+(checked?'已校对':'草稿已保存'));show(next||(keys.includes(n)?n:keys[0]||n))
+ })
+}
+$('confirm').onclick=()=>save(true);$('save').onclick=()=>save(false)
+$('prev').onclick=()=>{if(allowed())show(numbers().filter(k=>k<n).pop())}
+$('next').onclick=()=>{if(allowed())show(numbers().find(k=>k>n))}
+$('restore').onclick=()=>{if(confirm('用自动识别的结果替换当前选区？保存后生效。')){draft=clone(doc.items[n]||empty());$('tags').value=draft.tags.join('、');mark();render()}}
+$('tags').oninput=mark;$('search').oninput=list;$('tagsearch').oninput=$('filter').onchange=()=>{
+ if(dirty){$('tagsearch').value=$('filter').value='';grid();note('请先保存当前修改，再筛选。');return}
+ const keys=numbers()
+ if(keys.length&&!keys.includes(n))show(keys[0]);else grid()
+}
+$('add').onclick=()=>{
+ const k=+$('addnum').value
+ if(!book||!Number.isInteger(k)||k<1||k>999)return alert('请先选择试卷并输入有效题号。')
+ if(!allowed())return
+ $('tagsearch').value=$('filter').value=''
+ const fresh=!items[k];items[k]??=empty();show(k);if(fresh)mark()
+}
+$('similar').onclick=()=>{
+ if(dirty)return alert('请先保存修改，再查找同类题。')
+ if(!draft.tags.length)return alert('请先填入知识点并保存。')
+ action(async()=>{
+  const rows=await api('candidates/'+book.id+'/'+n)
+  $('links').replaceChildren()
+  if(!rows.length)$('links').textContent='暂时没有匹配项。'
+  for(const r of rows){
+   const b=books.find(x=>x.id===r.id)
+   const line=el('article','')
+   line.append(btn(b.name.split('/').pop()+' · 第 '+r.key+' 题',()=>{
+    $('related').close();action(async()=>{await openBook(b,Number(r.key));note('已打开同类题候选。')})
+   }),el('p',(r.checked?'已校对':'待校对')+'　'+r.match.join('、')))
+   $('links').append(line)
+  }
+  $('related').showModal()
+ })
+}
+$('update').onclick=()=>{if(allowed())action(()=>init(true))}
+const box=$('box'),stage=$('stage')
+function paint(){
+ const [p,x,y,r,b]=rect
+ Object.assign(box.style,{left:x*100+'%',top:y*100+'%',width:(r-x)*100+'%',height:(b-y)*100+'%'})
+}
+async function page(p){
+ const id=++imgSeq
+ $('use').disabled=true;stage.inert=true;box.hidden=true
+ p=Math.max(1,Math.min(book.pages,Math.round(p)||1));$('pg').value=p;$('full').src=url(p)
+ try{await $('full').decode();if(id!==imgSeq)return;rect[0]=p;paint();box.hidden=false;stage.inert=false;$('use').disabled=false}
+ catch{if(id===imgSeq)alert('该页无法读取，请换页。')}
+}
+function edit(side,j){
+ let rows=draft[side],last=rows.at(-1)
+ rect=rows[j]?.slice()||[last?last[0]+1:items[n-1]?.[side]?.at(-1)?.[0]||1,.05,.1,.95,.34]
+ choose=()=>{rows[j]=rect.slice();rows.sort((a,b)=>a[0]-b[0]||a[2]-b[2]);mark();render()}
+ $('caption').textContent='第 '+n+' 题 · '+(side==='q'?'原题':'答案与解析')
+ $('pages').textContent='/ '+book.pages+' 页';$('pg').max=book.pages
+ $('editor').showModal();$('editor').scrollTop=0;page(rect[0])
+}
+$('back').onclick=()=>page(+$('pg').value-1);$('forward').onclick=()=>page(+$('pg').value+1)
+$('pg').onchange=()=>page(+$('pg').value);$('cancel').onclick=()=>$('editor').close()
+$('use').onclick=()=>{choose();$('editor').close()}
+for(let d of ['nw','ne','sw','se']){
+ let h=el('i','');h.dataset.d=d;h.style.cssText='top:'+(d[0]==='n'?0:100)+'%;left:'+(d[1]==='w'?0:100)+'%;cursor:'+d+'-resize';box.append(h)
+}
+const clip=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+function point(e){let r=stage.getBoundingClientRect();return [clip((e.clientX-r.left)/r.width),clip((e.clientY-r.top)/r.height)]}
+stage.onpointerdown=e=>{e.preventDefault();drag=[point(e),rect.slice(),e.target.dataset.d||(e.target===box?'move':'draw')];stage.setPointerCapture(e.pointerId)}
+stage.onlostpointercapture=()=>drag=null
+stage.onpointermove=e=>{
+ if(!drag)return
+ const [[u,v],[p,x,y,r,b],d]=drag,[a,c]=point(e)
+ if(d==='move'){
+  const dx=clip(a-u,-x,1-r),dy=clip(c-v,-y,1-b);rect=[p,x+dx,y+dy,r+dx,b+dy]
+ }else{
+  let X=d==='draw'?u:d.includes('w')?r:x,Y=d==='draw'?v:d.includes('n')?b:y
+  if(Math.abs(a-X)<.01||Math.abs(c-Y)<.005)return
+  rect=[p,Math.min(a,X),Math.min(c,Y),Math.max(a,X),Math.max(c,Y)]
+ }
+ paint()
+}
+if(localStorage.getItem('adminLoggedIn')==='true')action(()=>init(false))
+else location.replace('/admin.html')
+</script>
+<style>#picker img,#picker canvas{display:block;max-width:100%;height:auto;margin:8px auto}#picker article{padding:14px;border:1px solid #ccdadd;border-radius:12px;margin:12px 0}#picker .line{position:sticky;top:-12px;background:white;padding:10px 0;z-index:2}#picker input{width:100%}dialog button.primary{background:#087668;color:white}dialog button:disabled{opacity:.55}</style>
+<dialog id="picker"></dialog><dialog id="practiceReview">
+<div class="line bar"><b class="space">举一反三 · 布置与批改</b><button id="reloadPractice">刷新</button><button id="exitPractice">关闭</button></div>
+<p class="note">仅显示已提交重做照片的原题。点击推荐查看或更换 1 至 3 道题，也可用手动选题发布。核对题型、难度和知识点后再发布。</p>
+<div id="basket"></div><div id="practiceRecords"></div><div id="pendingPractice"></div>
+</dialog>
+<script>
+;(()=>{
+const d=$('practiceReview'),basket=[],list=$('practiceRecords'),pending=$('pendingPractice')
+let working=false
+async function request(op,data={}){
+ const r=await fetch('/practice/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const v=await r.json().catch(()=>null);if(!r.ok||!v)throw Error(v?.error||'无法读取练习服务。')
+ return v
+}
+function link(label,url){
+ const a=el('a',label);a.target='_blank';a.href=url;a.rel='noopener';return a
+}
+function cart(){
+ $('basket').replaceChildren(el('h3','已选练习 '+basket.length+' / 3'))
+ basket.forEach((b,j)=>{
+  const line=el('p',source(b)+'　')
+  line.append(btn('移除',()=>{basket.splice(j,1);cart()}));$('basket').append(line)
+ })
+ $('reviewPractice').textContent='举一反三 · 布置与批改（'+basket.length+'）'
+}
+window.refreshPracticeRevision=(id,k,row)=>{
+ const i=basket.findIndex(t=>t.id===id&&t.key===k)
+ if(i<0)return
+ if(row.checked){basket[i].rev=row.rev;basket[i].q=row.q}
+ else basket.splice(i,1)
+ cart()
+}
+$('pickPractice').onclick=()=>{
+ if(busy||!ready||!draft.q.length||!draft.a.length)return
+ if(basket.some(t=>t.id===book.id&&t.key===n))return alert('本题已选入，请勿重复选择。')
+ if(basket.length>=3)return alert('已选满 3 道，可在“布置与批改”移除后再选。')
+ function pick(){
+  basket.push({id:book.id,key:n,rev:items[n].rev,name:book.name,q:items[n].q})
+  cart();const msg='第 '+n+' 题已校对并选入举一反三（'+basket.length+'/3）。请到“布置与批改”选择学生。'
+  note(msg);$('pickedNote').textContent=msg
+ }
+ if(!dirty&&items[n]?.checked)pick()
+ else save(true,pick)
+}
+async function run(fn){
+ if(working)return
+ working=true;d.inert=true
+ try{await fn()}catch(e){alert(e.message)}
+ finally{working=false;d.inert=false}
+}
+const picker=$('picker')
+const source=q=>'出处 · '+q.name+' · 原第 '+q.key+' 题 · 第 '+[...new Set(q.q.map(v=>v[0]))].join('、')+' 页'
+let round=0
+function autoButtons(row,nums,card,jobs){
+ const buttons=nums.map(num=>{
+  const line=el('p',''),b=btn('原第 '+num+' 题 · 正在匹配…',()=>{})
+  b.disabled=true;b.className='primary'
+  line.append(b,'　');card.append(line)
+  return b
+ })
+ jobs.push(async()=>{
+  let data
+  try{data=await request('recommend',{record:row.id})}catch{for(const b of buttons)b.textContent=b.textContent.replace('正在匹配…','匹配失败，请刷新或手选');return}
+  nums.forEach((num,i)=>{
+   const v=data[num],count=Math.min(3,v.rank.filter(x=>x.strong).length)
+   buttons[i].textContent='原第 '+num+' 题 · '+(count?'推荐 '+count+' 道':'匹配不足，手动找题')
+   buttons[i].disabled=false;buttons[i].onclick=()=>chooseFor(row,num,v)
+  })
+ })
+ return buttons
+}
+function chooseFor(row,num,v){
+ if(working||busy)return
+ if(dirty)return alert('请先保存题库中正在修改的草稿。')
+ const byId=new Map(books.map(b=>[b.id,b]))
+ const rank=v.rank.filter(x=>byId.has(x.id))
+ const selected=rank.filter(x=>x.strong).slice(0,3)
+ const picked=el('section',''),results=el('section',''),search=el('input','')
+ const publish=btn('',()=>run(send)),back=btn('返回',()=>picker.close())
+ const head=el('div','');head.className='line'
+ head.append(back,el('strong',row.studentName+' · '+row.name+' · 原第 '+num+' 题'),publish)
+ publish.className='primary'
+ picker.replaceChildren(head,el('p','原题 · '+(v.tags.join('、')||'未识别知识点，请手选')))
+ for(const src of v.pics){const img=new Image();img.src=src;picker.append(img)}
+ if(!v.pics.length)picker.append(el('p','未能读取原题图片，请对照原卷核实。'))
+ search.placeholder='输入知识点、卷名或题号，可用空格组合搜索'
+ picker.append(picked,el('h3','手动换题 · 跨卷查找'),search,results)
+ picker.showModal();picker.scrollTop=0
+ let version=0,limit=8
+ const cache=new Map()
+ async function preview(x,target){
+  if(!cache.has(x.id))cache.set(x.id,api('book/'+x.id))
+  const data=await cache.get(x.id),item=data.changes[x.key]||data.items[x.key]
+  if(!item)throw Error('题库已更新，请刷新')
+  x.item=item
+  const title=el('strong',source({...x,name:byId.get(x.id).name,q:item.q}))
+  target.append(title,el('p',(item.checked?'已校对':'待校对')+' · '+(x.kind||'题型待核实')+' · '+(x.why.length?'相同知识点 '+x.why.join('、'):'请核实关联性')+(x.method.length?' · 解析关键词 '+x.method.join('、'):'')))
+  const warnings=issues(item,data.pages)
+  if(warnings.length)target.append(el('b','请重点检查　'+warnings.join('、')))
+  for(const side of ['q','a']){
+   target.append(el('p',side==='q'?'题目':'参考答案与解析'))
+   if(!item[side].length)throw Error('缺少选区')
+   for(const [p,l,t,r,b] of item[side]){
+    if(!target.isConnected)return
+    const img=new Image();img.src='/teacher-bank/page/'+x.id+'/'+p;await img.decode()
+    const c=document.createElement('canvas'),w=img.naturalWidth,h=img.naturalHeight
+    c.width=Math.round((r-l)*w);c.height=Math.round((b-t)*h)
+    c.getContext('2d').drawImage(img,l*w,t*h,c.width,c.height,0,0,c.width,c.height)
+    target.append(c)
+   }
+  }
+ }
+ function browse(){
+  results.replaceChildren()
+  const words=search.value.trim().toLowerCase().split(/\s+/)
+  const candidates=rank.filter(x=>!selected.includes(x)&&words.every(w=>(byId.get(x.id).name+' '+x.tags.join(' ')+' 第'+x.key+'题 '+x.kind).toLowerCase().includes(w)))
+  for(const x of candidates.slice(0,limit)){
+   const line=el('article',''),detail=el('div','')
+   const add=btn('加入',()=>{if(selected.length>=3)return alert('请先移除一道已选题。');selected.push(x);draw()})
+   line.append(add,btn('预览',async e=>{
+    e.target.disabled=true
+    try{await preview(x,detail)}catch{detail.append('图片加载失败，请刷新')}
+   }),el('p',(x.strong?'推荐':'手选')+' · '+byId.get(x.id).name+' · 第 '+x.key+' 题 · '+x.tags.join('、')),detail)
+   results.append(line)
+  }
+  if(candidates.length>limit)results.append(btn('更多题目',()=>{limit+=10;browse()}))
+  if(!candidates.length)results.append(el('p','没有其他符合条件的题目。可返回题库管理手选或补录。'))
+ }
+ search.oninput=()=>{limit=8;browse()}
+ async function draw(){
+  const token=++version
+  publish.textContent='确认校对并发布（'+selected.length+'/3）';publish.disabled=true
+  picked.replaceChildren(el('h3',selected.length?'已选练习 · 请核对题目和答案':'请从下方选 1 至 3 道题'))
+  browse()
+  const valid=await Promise.all(selected.map(async x=>{
+   const section=el('article','')
+   section.append(btn('移除',()=>{selected.splice(selected.indexOf(x),1);draw()}),btn('去校订原卷',()=>{picker.close();d.close();action(()=>openBook(byId.get(x.id),x.key))}))
+   picked.append(section)
+   try{await preview(x,section);return true}catch{section.append('选区或图片不可用，请移除或校订。');return false}
+  }))
+  if(version===token)publish.disabled=!selected.length||!valid.every(Boolean)
+ }
+ async function send(){
+  if(publish.disabled||!confirm('已核对所选 '+selected.length+' 道练习的题目、答案和难度？确认后将标记为已校对，并发布给 '+row.studentName+'，对应原第 '+num+' 题。'))return
+  picker.inert=true
+  try{
+   const questions=[]
+   for(const x of selected){
+    let item=x.item
+    if(!item.checked){
+     item=await api('save/'+x.id,{...item,n:x.key,rev:item.rev||0,checked:true})
+     x.item=item;(await cache.get(x.id)).changes[x.key]=item
+     if(book?.id===x.id){items[x.key]=item;if(n===x.key)show(n);else grid()}
+    }
+    questions.push({id:x.id,key:x.key,rev:item.rev})
+   }
+   await request('issue',{record:row.id,n:num,questions})
+   picker.close();await refresh()
+  }finally{picker.inert=false}
+ }
+ picker.oncancel=e=>{if(working)e.preventDefault()}
+ draw()
+}
+async function refresh(){
+ const token=++round,jobs=[]
+ const {rows,all}=await request('review')
+ list.replaceChildren(el('h3','重做已提交 · 等待布置'));pending.replaceChildren(el('h3','批改与过关记录'))
+ if(!all.length)pending.append(el('p','暂时没有已发布的练习。'))
+ for(const t of all.sort((a,b)=>Number(b.state==='pending')-Number(a.state==='pending'))){
+  const r=rows.find(x=>x.id===t.record),card=el('article','')
+  card.append(el('strong',r.studentName+' · '+t.name+' · 原第 '+t.n+' 题'),el('p',({open:'待练习',pending:'待批改',passed:'知识点已过关',retry:'已退回'})[t.state]))
+  for(const q of t.questions)card.append(el('p',source(q)+'　'+q.tags.join('、')))
+  card.append(link('练习 PDF','/practice/files/'+t.id+'/q.pdf'),'　',link('参考答案','/practice/files/'+t.id+'/a.pdf'))
+  t.attempts.forEach((v,i)=>{
+   const row=el('p','第 '+(i+1)+' 次提交　')
+   v.photos.forEach((url,j)=>row.append(link('照片 '+(j+1),url),'　'))
+   if(v.note)row.append(el('span',v.note))
+   card.append(row)
+  })
+  if(t.state==='pending'){
+   let input=el('input','');input.placeholder='评语或重练建议';input.maxLength=500
+   card.append(input)
+   for(let [state,label] of [['passed','确认过关'],['retry','退回重练']])card.append(btn(label,()=>run(async()=>{
+    if(!confirm('确认将本组练习标为“'+label+'”？'))return
+    await request('grade',{id:t.id,count:t.attempts.length,state,note:input.value});await refresh()
+   })))
+  }
+  pending.append(card)
+ }
+ for(const row of rows){
+  let nums=row.nums.filter(num=>!all.some(t=>t.record===row.id&&t.n===num))
+  if(!nums.length)continue
+  const card=el('article','');card.append(el('strong',row.studentName+' · '+row.name))
+  const photos=el('p','重做照片　');row.photos.forEach((url,j)=>photos.append(link('第 '+(j+1)+' 张',url),'　'));card.append(photos)
+  const buttons=autoButtons(row,nums,card,jobs)
+  for(const num of nums)buttons[nums.indexOf(num)].parentElement.append(btn('手动布置给原第 '+num+' 题',()=>run(async()=>{
+   if(!basket.length)return alert('请先关闭此窗口，从已校对的题目中选入练习。')
+   if(!confirm('发布给 '+row.studentName+'，对应《'+row.name+'》第 '+num+' 题，共 '+basket.length+' 道。请核实练习和原题不同。'))return
+   await request('issue',{record:row.id,n:num,questions:basket})
+   basket.length=0;cart();await refresh()
+  })))
+  list.append(card)
+ }
+ ;(async()=>{for(const job of jobs){if(token!==round||!d.open)break;await job()}})()
+ if(list.childElementCount===1)list.append(el('p','目前没有等待布置的错题。学生提交错题重做照片后会在这里显示。'))
+}
+$('reviewPractice').onclick=()=>{d.showModal();cart();run(refresh)}
+$('reloadPractice').onclick=()=>run(refresh);$('exitPractice').onclick=()=>d.close()
+d.oncancel=e=>{if(working)e.preventDefault()}
+})()
+</script>
